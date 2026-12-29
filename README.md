@@ -35,9 +35,9 @@ LiveContainer **main** 的宿主-only 多任务 Dock 插件。它把 LiveContain
   - 运行中的图标在靠近屏幕边缘的一侧、与图标垂直居中位置显示 macOS
     Dock 风格的小圆点（隐藏/最小化的窗口用橙色圆点区分；图标本身保持
     正常透明度，回到 LiveContainer 后不会变淡）。
-- 面板上下内边距为 12pt；背景、描边、图标底、运行时圆点和 Home 回退
-  按钮都使用随浅色/深色主题自适应的 `DockAppearance` 颜色，浅色下改用
-  深色墨线描边。
+- 面板上下内边距为 12pt；背景、Handle/Dock 外框描边、图标底和运行时
+  圆点使用随浅色/深色主题自适应的 `DockAppearance` 颜色，浅色下改用
+  深色墨线描边。每个 App 图标本身不加描边，避免圆角出现白边。
 - 面板的滚动层会关闭 iOS 26 的 `topEdgeEffect` / `bottomEdgeEffect`，
   不在 Dock 上下两端显示模糊覆盖条。
 - 设置页（LiveContainer `设置 → Add-ons → LCDock`）：

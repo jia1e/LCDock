@@ -252,9 +252,6 @@ final class DockHomeButtonView: UIButton {
         layer.cornerRadius = iconSize * 0.225
         layer.cornerCurve = .continuous
         layer.masksToBounds = true
-        layer.borderWidth = 0.5
-        layer.borderColor = DockAppearance.homeBorder
-            .resolvedColor(with: traitCollection).cgColor
 
         if let icon {
             setImage(icon, for: .normal)
@@ -286,14 +283,6 @@ final class DockHomeButtonView: UIButton {
         super.layoutSubviews()
         gradient.frame = bounds
         imageView?.frame = bounds
-        layer.borderColor = DockAppearance.homeBorder
-            .resolvedColor(with: traitCollection).cgColor
-    }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        layer.borderColor = DockAppearance.homeBorder
-            .resolvedColor(with: traitCollection).cgColor
     }
 
     @objc private func didTap() {
@@ -322,9 +311,10 @@ final class DockItemView: UIButton {
         layer.cornerRadius = iconSize * 0.225
         layer.cornerCurve = .continuous
         // The running badge lives just outside the icon on the screen-edge
-        // side, so the button itself must not clip its subviews.
+        // side, so the button itself must not clip its subviews.  Icons are
+        // intentionally not stroked: even a hairline border reads as white
+        // corners around the artwork on the dark glass panel.
         layer.masksToBounds = false
-        layer.borderWidth = 0.5
         contentHorizontalAlignment = .center
         contentVerticalAlignment = .center
         if let icon = entry.icon {
@@ -376,8 +366,6 @@ final class DockItemView: UIButton {
     }
 
     private func applyAppearance() {
-        layer.borderColor = DockAppearance.itemBorder
-            .resolvedColor(with: traitCollection).cgColor
         backgroundColor = DockAppearance.itemBackground
         tintColor = DockAppearance.itemSymbol
         runningDot.backgroundColor = entry.isHidden ? .systemOrange : DockAppearance.runningBadge

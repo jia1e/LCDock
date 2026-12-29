@@ -28,9 +28,6 @@ enum DockAppearance {
         light: UIColor(white: 0.06, alpha: 0.22),
         dark: UIColor(white: 1, alpha: 0.26))
 
-    static let itemBorder = adaptive(
-        light: UIColor(white: 0.05, alpha: 0.16),
-        dark: UIColor(white: 1, alpha: 0.18))
     static let itemBackground = adaptive(
         light: UIColor(white: 0.05, alpha: 0.09),
         dark: UIColor(white: 0.24, alpha: 0.55))
@@ -41,7 +38,4 @@ enum DockAppearance {
         light: UIColor(white: 0.08, alpha: 0.78),
         dark: UIColor(white: 1, alpha: 0.95))
 
-    static let homeBorder = adaptive(
-        light: UIColor(white: 0.05, alpha: 0.15),
-        dark: UIColor(white: 1, alpha: 0.22))
 }
