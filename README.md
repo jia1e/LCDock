@@ -4,9 +4,8 @@ LiveContainer **main** 的宿主-only 多任务 Dock 插件。它把 LiveContain
 的虚拟多任务窗口收进一个可以从屏幕左/右边缘呼出的竖向 Dock，不依赖
 `zcontainer` fork。
 
-当前实现对应 `LiveContainer main` 的 `527ea7e`。除了记录在
-[patches/livecontainer-app-settings.patch](patches/livecontainer-app-settings.patch)
-里的一个可选 App 设置入口外，不需要改 LiveContainer 源码。
+当前实现对应 `LiveContainer main` 的 `527ea7e`。插件只在运行时挂接现有
+类与 selector，不需要修改 LiveContainer 源码。
 
 ## 功能
 
@@ -56,11 +55,12 @@ LiveContainer **main** 的宿主-only 多任务 Dock 插件。它把 LiveContain
 - App 列表直接扫描 LC 的私有/共享 Applications 目录，用 `Info.plist`
   读取名称、Bundle ID 和图标；不依赖 `LCAppInfo` 实例或 Swift 内部模型，
   因此 LC 有已安装 App 时就会列出。
-- 长按 Dock 图标菜单（窗口管理仅保留在这里）：
-  - 窗口、全屏/退出全屏、隐藏、退出；
+- 长按 Dock 图标菜单（窗口管理仅保留在这里，按组用分隔线隔开）：
+  - 全屏 / 退出全屏（按当前状态二选一，切换 LC 的最大化窗口状态）；
+  - 窗口隐藏时显示「显示窗口」，可见时显示「隐藏窗口」；
   - 固定 / 取消固定；
-  - 设置（打开 LC 的 App 设置页）；
-  - 打开数据文件夹（使用 LC 的 `shareddocuments://` 方式）。
+  - 打开数据文件夹（使用 LC 的 `shareddocuments://` 方式）；
+  - 退出（仅运行中的 App，红色 destructive，排在最后）。
 - Handle 与 Dock 面板位于同一个全屏透明窗口中（同一窗口层级）：正常时
   Handle 在面板之上可拖拽；长按图标时 UIKit 的菜单容器在二者之上，不会被
   Handle 遮挡。窗口只在 Handle / Dock 区域接收触摸，其余触摸穿透到宿主。
@@ -81,27 +81,6 @@ LiveContainer **main** 的宿主-only 多任务 Dock 插件。它把 LiveContain
 
 仓库内 `dist/LCDock.dylib` 是本次构建产物，SHA-256 见
 `dist/SHA256SUMS`。
-
-## 关于「设置」菜单项：唯一需要的主机补丁
-
-Dock 的这个菜单项要打开的是 App 页长按菜单里的同一个 `LCAppSettingsView`。
-它在 main 里是 `internal` SwiftUI View，`openSettings` 是 private Swift 方法，
-而 Swift framework 不会导出这些内部符号。纯外部 dylib 因而无法构造该页面。
-
-`patches/livecontainer-app-settings.patch` 只做一件事：给
-`LCUITweakHelper` 增加一个 Objective-C 可见的 class method
-`lcdockOpenAppSettingsForRelativeBundlePath:`，由它查找 `LCAppModel` 并把
-同一个 `LCAppSettingsView` push 到当前导航栈。补丁只在
-`LiveContainerSwiftUI/Utilities/Shared.swift` 末尾追加约 50 行。
-
-```sh
-cd ~/GitHub/LiveContainer/LiveContainer
-git apply ../LCDock/patches/livecontainer-app-settings.patch
-# 然后按原来的方式重新构建 / 安装 LiveContainer
-```
-
-未应用补丁时，LCDock 的其他功能正常；「设置」菜单项会显示说明并提示查看
-此 README，而不会错误地打开不相关的全局设置页。
 
 ## 构建
 
@@ -171,7 +150,6 @@ cp xtool/LCDockBuildHost.app/LCDock.dylib dist/LCDock.dylib
 LCDock/
   LCDock/                  Swift + Objective-C 源码
   LCDockBuildHost/         仅 xtool 构建用的空壳 App
-  patches/                 可选的最小宿主补丁
   scripts/build.sh         Xcode 构建
   project.yml              XcodeGen 配置
   dist/LCDock.dylib        本次构建产物

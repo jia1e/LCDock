@@ -874,34 +874,24 @@ final class DockCoordinator: NSObject {
         refresh()
     }
 
-    private func windowMode(_ entry: DockEntry) {
-        guard let running = entry.running, let view = running.view,
-              let controller = running.controller else { return }
-        if view.isHidden || view.alpha < 0.05 {
+    /// Unhide and bring the window to the front without changing its
+    /// maximized state.  Used by the "Show Window" menu action.
+    private func showWindow(_ entry: DockEntry) {
+        guard let running = entry.running else { return }
+        focus(running)
+    }
+
+    /// Toggle LC's maximized-window state.  Make sure a hidden window is
+    /// visible before LC starts its frame transition.
+    private func fullscreen(_ entry: DockEntry) {
+        guard let running = entry.running, let controller = running.controller else { return }
+        if let view = running.view, view.isHidden || view.alpha < 0.05 {
             view.isHidden = false
             view.alpha = 1
             view.transform = .identity
             view.superview?.bringSubviewToFront(view)
         }
-        if Runtime.bool(controller, "isMaximized") {
-            perform(controller, "maximizeWindow")
-            schedulePostTransitionRefresh(controller)
-        }
-        focus(running)
-    }
-
-    private func fullscreen(_ entry: DockEntry) {
-        guard let running = entry.running, let controller = running.controller else { return }
-        if !Runtime.bool(controller, "isMaximized") {
-            if let view = running.view, view.isHidden {
-                view.isHidden = false
-                view.alpha = 1
-                view.transform = .identity
-            }
-            perform(controller, "maximizeWindow")
-        } else {
-            perform(controller, "maximizeWindow")
-        }
+        perform(controller, "maximizeWindow")
         schedulePostTransitionRefresh(controller)
         focus(running)
     }
@@ -930,13 +920,6 @@ final class DockCoordinator: NSObject {
         UIApplication.shared.open(url)
     }
 
-    private func openAppSettings(for entry: DockEntry) {
-        if AppSettingsBridge.open(entry: entry) { return }
-        showAlert(title: L10n.text("App 设置", "App Settings"),
-                  message: L10n.text("当前 LiveContainer 构建没有提供打开 App 设置的入口。请使用 App 页面的长按菜单，或在 README 中查看 LCDock 的最小宿主补丁。",
-                                     "This LiveContainer build does not expose an app-settings entry. Use the app-page long-press menu, or see LCDock's minimal host patch in the README."))
-    }
-
     private func perform(_ object: NSObject, _ selectorName: String) {
         let sel = NSSelectorFromString(selectorName)
         guard object.responds(to: sel) else { return }
@@ -953,70 +936,85 @@ final class DockCoordinator: NSObject {
     // MARK: - Context menu
 
     private func menu(for entry: DockEntry) -> UIMenu {
-        var children: [UIMenuElement] = []
+        var sections: [UIMenuElement] = []
         let running = entry.running
+        let hasWindowActions = running?.controller != nil
 
         if let running, let controller = running.controller {
             let maxed = Runtime.bool(controller, "isMaximized")
             let hidden = running.isHidden
-            children.append(UIAction(title: L10n.text("窗口", "Window"),
-                                     image: UIImage(systemName: "macwindow")) { [weak self] _ in
-                self?.windowMode(entry)
-                self?.hidePanel(animated: true)
-            })
-            children.append(UIAction(title: maxed ? L10n.text("退出全屏", "Exit Fullscreen")
-                                                   : L10n.text("全屏", "Fullscreen"),
-                                     image: UIImage(systemName: maxed
-                                                    ? "arrow.down.right.and.arrow.up.left"
-                                                    : "arrow.up.left.and.arrow.down.right")) { [weak self] _ in
+            var windowActions: [UIMenuElement] = []
+
+            windowActions.append(UIAction(
+                title: maxed ? L10n.text("退出全屏", "Exit Fullscreen")
+                             : L10n.text("全屏", "Fullscreen"),
+                image: UIImage(systemName: maxed
+                                ? "arrow.down.right.and.arrow.up.left"
+                                : "arrow.up.left.and.arrow.down.right")) { [weak self] _ in
                 self?.fullscreen(entry)
                 self?.hidePanel(animated: true)
             })
-            children.append(UIAction(title: L10n.text("隐藏", "Hide"),
-                                     image: UIImage(systemName: "minus.circle"),
-                                     attributes: hidden ? .disabled : []) { [weak self] _ in
-                self?.hideWindow(entry)
-                self?.hidePanel(animated: true)
-            })
-            children.append(UIAction(title: L10n.text("退出", "Quit"),
-                                     image: UIImage(systemName: "xmark.circle"),
-                                     attributes: .destructive) { [weak self] _ in
-                self?.quitWindow(entry)
-                self?.hidePanel(animated: true)
-            })
+
+            if hidden {
+                windowActions.append(UIAction(title: L10n.text("显示窗口", "Show Window"),
+                                             image: UIImage(systemName: "macwindow")) { [weak self] _ in
+                    self?.showWindow(entry)
+                    self?.hidePanel(animated: true)
+                })
+            } else {
+                windowActions.append(UIAction(title: L10n.text("隐藏窗口", "Hide Window"),
+                                             image: UIImage(systemName: "minus.circle")) { [weak self] _ in
+                    self?.hideWindow(entry)
+                    self?.hidePanel(animated: true)
+                })
+            }
+
+            sections.append(UIMenu(title: "", options: .displayInline,
+                                   children: windowActions))
         }
 
+        var appActions: [UIMenuElement] = []
         if entry.pin != nil {
-            children.append(UIAction(title: L10n.text("取消固定", "Unpin"),
-                                     image: UIImage(systemName: "pin.slash")) { [weak self] _ in
+            appActions.append(UIAction(title: L10n.text("取消固定", "Unpin"),
+                                       image: UIImage(systemName: "pin.slash")) { [weak self] _ in
                 self?.togglePin(entry)
                 self?.hidePanel(animated: true)
             })
         } else if entry.relativeBundlePath?.isEmpty == false {
-            children.append(UIAction(title: L10n.text("固定", "Pin"),
-                                     image: UIImage(systemName: "pin")) { [weak self] _ in
+            appActions.append(UIAction(title: L10n.text("固定", "Pin"),
+                                       image: UIImage(systemName: "pin")) { [weak self] _ in
                 self?.togglePin(entry)
                 self?.hidePanel(animated: true)
             })
         }
 
-        children.append(UIAction(title: L10n.text("设置", "Settings"),
-                                 image: UIImage(systemName: "gear")) { [weak self] _ in
-            self?.openAppSettings(for: entry)
-            self?.hidePanel(animated: true)
-        })
-
         // Match the app-page menu: shared apps do not have a private
         // data folder at LCPath.dataPath.
         let hasContainer = entry.container?.isEmpty == false && !entry.isShared
-        children.append(UIAction(title: L10n.text("打开数据文件夹", "Open Data Folder"),
-                                 image: UIImage(systemName: "folder"),
-                                 attributes: hasContainer ? [] : .disabled) { [weak self] _ in
+        appActions.append(UIAction(title: L10n.text("打开数据文件夹", "Open Data Folder"),
+                                   image: UIImage(systemName: "folder"),
+                                   attributes: hasContainer ? [] : .disabled) { [weak self] _ in
             self?.openDataFolder(entry)
             self?.hidePanel(animated: true)
         })
 
-        return UIMenu(title: "", children: children)
+        if !appActions.isEmpty {
+            sections.append(UIMenu(title: "", options: .displayInline,
+                                   children: appActions))
+        }
+
+        if hasWindowActions {
+            sections.append(UIMenu(title: "", options: .displayInline, children: [
+                UIAction(title: L10n.text("退出", "Quit"),
+                         image: UIImage(systemName: "xmark.circle"),
+                         attributes: .destructive) { [weak self] _ in
+                    self?.quitWindow(entry)
+                    self?.hidePanel(animated: true)
+                }
+            ]))
+        }
+
+        return UIMenu(title: "", children: sections)
     }
 
     // MARK: - Small helpers
