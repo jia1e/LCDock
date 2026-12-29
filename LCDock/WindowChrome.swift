@@ -1,0 +1,178 @@
+import Foundation
+import ObjectiveC
+import UIKit
+
+/// Runtime hooks on MultitaskDockManager and DecoratedAppSceneViewController.
+///
+/// `self` in these methods is the host object whose class was swizzled.
+final class WindowHook: NSObject {
+    private typealias VoidIMP = @convention(c) (AnyObject, Selector) -> Void
+    private typealias AddIMP = @convention(c) (AnyObject, Selector,
+                                               NSString, NSString, UIView?) -> Void
+    private typealias RemoveIMP = @convention(c) (AnyObject, Selector, NSString) -> Void
+
+    @objc func lcdock_addRunningApp(_ appName: String, appUUID: String, view: UIView?) {
+        RunningRegistry.shared.register(name: appName, uuid: appUUID, view: view)
+        DockCoordinator.shared.noteAddedWindow(view: view)
+
+        let manager = self as NSObject
+        let sel = NSSelectorFromString("lcdock_addRunningApp:appUUID:view:")
+        if let method = class_getInstanceMethod(type(of: manager), sel) {
+            let imp = unsafeBitCast(method_getImplementation(method), to: AddIMP.self)
+            imp(manager, sel, appName as NSString, appUUID as NSString, view)
+        }
+
+        if let view {
+            WindowChrome.enforce(onControllerOf: view)
+            WindowChrome.installTopDrag(onControllerOf: view)
+        }
+        DockCoordinator.shared.refresh()
+    }
+
+    @objc func lcdock_removeRunningApp(_ appUUID: String) {
+        RunningRegistry.shared.unregister(uuid: appUUID)
+        let manager = self as NSObject
+        let sel = NSSelectorFromString("lcdock_removeRunningApp:")
+        if let method = class_getInstanceMethod(type(of: manager), sel) {
+            let imp = unsafeBitCast(method_getImplementation(method), to: RemoveIMP.self)
+            imp(manager, sel, appUUID as NSString)
+        }
+        DockCoordinator.shared.refresh()
+    }
+
+    @objc func lcdock_updateVerticalConstraints() {
+        let controller = self as NSObject
+        let sel = NSSelectorFromString("lcdock_updateVerticalConstraints")
+        if let method = class_getInstanceMethod(type(of: controller), sel) {
+            let imp = unsafeBitCast(method_getImplementation(method), to: VoidIMP.self)
+            imp(controller, sel)
+        }
+        WindowChrome.enforce(controller)
+    }
+}
+
+enum WindowChrome {
+    private static let topDragTag = 0x4C43444B
+
+    /// Apply the "no window bar" layout after LiveContainer has just
+    /// installed its own constraints.  In the windowed state LC always
+    /// leaves a 44pt navigation bar; we replace only the vertical
+    /// constraints and hide that bar.  In the maximized state LC's own
+    /// `isCollapsed` branch already hides it, so we leave its safe-area
+    /// calculation untouched.
+    static func enforce(_ raw: AnyObject) {
+        guard let controller = raw as? NSObject,
+              let root = controller.value(forKey: "view") as? UIView,
+              let navigationBar = controller.value(forKey: "navigationBar") as? UIView
+        else { return }
+
+        navigationBar.isHidden = true
+        navigationBar.alpha = 0
+
+        let isMaximized = Runtime.bool(controller, "isMaximized")
+        if let drag = root.viewWithTag(topDragTag) {
+            drag.isHidden = isMaximized
+            drag.isUserInteractionEnabled = !isMaximized
+        }
+        if isMaximized { return }
+
+        guard let scene = controller.value(forKey: "appSceneVC") as? NSObject,
+              let content = scene.value(forKey: "view") as? UIView
+        else { return }
+
+        if let old = controller.value(forKey: "activatedVerticalConstraints") as? [NSLayoutConstraint] {
+            NSLayoutConstraint.deactivate(old)
+        }
+        let constraints = [
+            content.topAnchor.constraint(equalTo: root.topAnchor),
+            content.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ]
+        NSLayoutConstraint.activate(constraints)
+        controller.setValue(constraints, forKey: "activatedVerticalConstraints")
+        root.layoutIfNeeded()
+    }
+
+    static func enforce(onControllerOf view: UIView?) {
+        guard let view, view.responds(to: NSSelectorFromString("_viewDelegate")),
+              let controller = view.perform(NSSelectorFromString("_viewDelegate"))?
+                  .takeUnretainedValue() as? NSObject
+        else { return }
+        enforce(controller)
+        installTopDrag(controller: controller)
+    }
+
+    /// The title bar used to be the window's drag surface.  When it is
+    /// hidden, an invisible strip at the top keeps moving the window
+    /// possible.  It is not a bar: no chrome, no text, no blocking when
+    /// the window is maximized.
+    static func installTopDrag(onControllerOf view: UIView?) {
+        guard let view, view.responds(to: NSSelectorFromString("_viewDelegate")),
+              let controller = view.perform(NSSelectorFromString("_viewDelegate"))?
+                  .takeUnretainedValue() as? NSObject
+        else { return }
+        installTopDrag(controller: controller)
+    }
+
+    private static func installTopDrag(controller: NSObject) {
+        guard let root = controller.value(forKey: "view") as? UIView else { return }
+        if root.viewWithTag(topDragTag) != nil { return }
+
+        let drag = UIView(frame: .zero)
+        drag.tag = topDragTag
+        drag.backgroundColor = .clear
+        drag.translatesAutoresizingMaskIntoConstraints = false
+        let pan = UIPanGestureRecognizer(target: controller,
+                                         action: NSSelectorFromString("moveWindow:"))
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
+        drag.addGestureRecognizer(pan)
+        root.addSubview(drag)
+        NSLayoutConstraint.activate([
+            drag.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            drag.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            drag.topAnchor.constraint(equalTo: root.topAnchor),
+            drag.heightAnchor.constraint(equalToConstant: 20)
+        ])
+        let isMax = Runtime.bool(controller, "isMaximized")
+        drag.isHidden = isMax
+        drag.isUserInteractionEnabled = !isMax
+    }
+
+    /// Hide the stock adaptive dock while still letting its manager
+    /// own the running-app list, window frames and minimize animation.
+    static func collapseNativeDock(_ manager: NSObject) {
+        if !Runtime.bool(manager, "isCollapsed", default: true) {
+            manager.setValue(true, forKey: "isCollapsed")
+            if manager.responds(to: NSSelectorFromString("notifyDockCollapseChanged")) {
+                _ = manager.perform(NSSelectorFromString("notifyDockCollapseChanged"))
+            }
+        }
+        if let view = hostingView(of: manager), !view.isHidden {
+            view.isHidden = true
+        }
+    }
+
+    static func hostingView(of manager: NSObject) -> UIView? {
+        for child in Mirror(reflecting: manager).children
+        where child.label == "hostingController" {
+            if let controller = child.value as? UIViewController {
+                return controller.view
+            }
+        }
+        return nil
+    }
+
+    /// `maximizeWindow` flips `isMaximized` only in its completion block
+    /// when leaving fullscreen, and does not call
+    /// `updateVerticalConstraints` there.  Re-run LC's layout shortly
+    /// afterwards so our barless constraints and drag strip match.
+    static func schedulePostTransitionRefresh(_ controller: NSObject) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak controller] in
+            guard let controller,
+                  controller.responds(to: NSSelectorFromString("updateVerticalConstraints"))
+            else { return }
+            _ = controller.perform(NSSelectorFromString("updateVerticalConstraints"))
+            enforce(controller)
+        }
+    }
+}

@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# Xcode build products and per-user state
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcuserdatad/
+*.xcscmblueprint
+*.xccheckout
+*.xcarchive/
+
+# xtool cross-build output and local project state
+xtool/
+.bsp/
+xtool.yml
+
+# SwiftPM / editor state
+.build/
+.swiftpm/
+.idea/
+.vscode/
+
+# Debug symbols and logs
+*.dSYM/
+*.log

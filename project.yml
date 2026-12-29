@@ -1,0 +1,65 @@
+# LCDock — host-only LiveContainer UI add-on.
+name: LCDock
+options:
+  bundleIdPrefix: com.zhang.lcdock
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+targets:
+  LCDock:
+    type: library.dynamic
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: LCDock
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zhang.lcdock.plugin
+        PRODUCT_NAME: LCDock
+        PRODUCT_MODULE_NAME: LCDock
+        EXECUTABLE_PREFIX: ""
+        MACH_O_TYPE: mh_dylib
+        GENERATE_INFOPLIST_FILE: "YES"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SUPPORTS_MACCATALYST: "NO"
+        OTHER_LDFLAGS: "-Wl,-adhoc_codesign"
+  # Dummy host: exists only so xtool's iOS build can produce the
+  # dynamic helper on non-macOS build hosts.  It is not a deliverable.
+  LCDockBuildHost:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: LCDockBuildHost
+    dependencies:
+      - target: LCDock
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zhang.lcdock.buildhost
+        PRODUCT_NAME: LCDockBuildHost
+        GENERATE_INFOPLIST_FILE: "YES"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SUPPORTS_MACCATALYST: "NO"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+schemes:
+  LCDock:
+    build:
+      targets:
+        LCDock: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  LCDockBuildHost:
+    build:
+      targets:
+        LCDockBuildHost: all
+    run:
+      config: Debug

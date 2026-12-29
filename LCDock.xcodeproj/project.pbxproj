@@ -1,0 +1,501 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		024FD294E5BC7BCF738278D4 /* Bootstrap.m in Sources */ = {isa = PBXBuildFile; fileRef = 4588A2FDBE182A009915EFBB /* Bootstrap.m */; };
+		07F2A2B6FBE80BEAE273D46E /* Entry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95664FC42D668788E9E34B8 /* Entry.swift */; };
+		25350C11E246682674C48D76 /* DockHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = EABCA0257A39CAEF7F2F886A /* DockHandle.swift */; };
+		268BEC665DB990DEC9F88672 /* LCDock.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 4413F7C455DA3CC21056948C /* LCDock.dylib */; };
+		570BE8AB17499B481411E108 /* DockPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0C3956AA787183303BB856 /* DockPanel.swift */; };
+		64C769FA92FBFAFA3D26D7FE /* DockModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 377BC99A11F5B2CE4ACEB6A8 /* DockModels.swift */; };
+		65705D78DA581F68384AAB9E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310560E33592FD9D70F359B /* SettingsView.swift */; };
+		71E755F0C3CF38015CE0E024 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CEBD9C6F8411B5CD78697B6 /* L10n.swift */; };
+		7359783A658E4B3ECF34A5DE /* DockAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20C47D3CAFEE5DFC9625587B /* DockAppearance.swift */; };
+		7BCF284EC6C87217FDD76868 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = C65D15F12C9D876A1D2D9F21 /* Preferences.swift */; };
+		9A254EE444F384B4EF7EC2D2 /* DockOverlayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01570137F084F58881C08F2 /* DockOverlayWindow.swift */; };
+		A05F5D77BFBB2396493D3FFF /* LCDock.dylib in Resources */ = {isa = PBXBuildFile; fileRef = 4413F7C455DA3CC21056948C /* LCDock.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A2D45FB1D8718A084D2BC584 /* DockOverlayHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357F25062D225BA8FFF0E89D /* DockOverlayHost.swift */; };
+		A9F332065869D6C14F7AD236 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52D2E96895DBF9E0B2DB166C /* App.swift */; };
+		ADD8B0B3673490AF17DC1E1D /* Runtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBEE69CEF0EA2195ABAF961 /* Runtime.swift */; };
+		BFB75CEFD4F7078FCA7F4968 /* WindowChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9E9BA2D9C9C8D7954C1BFF /* WindowChrome.swift */; };
+		C760873878C8B5B6AF6734D6 /* RunningRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E8A8221B2761F262160489 /* RunningRegistry.swift */; };
+		C8BCA96421B18565D7B3DC2C /* AppCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D444E27B794E5163FE77641D /* AppCatalog.swift */; };
+		C9C7B450BBFBBD0ABCCAC7D3 /* AppSettingsBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0F7C820EA7F19A95BE974A /* AppSettingsBridge.swift */; };
+		D2FC5E20172FFB5A9618C947 /* DockCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2772FDED0D41CD71C1EE6A0 /* DockCoordinator.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F33C39FEA505A0F95E5559D4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 826334EC09F9948ABF2A1490 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 56795499D8969141823F18E8;
+			remoteInfo = LCDock;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		1CEBD9C6F8411B5CD78697B6 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		20C47D3CAFEE5DFC9625587B /* DockAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockAppearance.swift; sourceTree = "<group>"; };
+		24E8A8221B2761F262160489 /* RunningRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunningRegistry.swift; sourceTree = "<group>"; };
+		357F25062D225BA8FFF0E89D /* DockOverlayHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockOverlayHost.swift; sourceTree = "<group>"; };
+		377BC99A11F5B2CE4ACEB6A8 /* DockModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockModels.swift; sourceTree = "<group>"; };
+		392EBDF61F5646B37D29B8B0 /* LCDockBuildHost.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LCDockBuildHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3C9E9BA2D9C9C8D7954C1BFF /* WindowChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowChrome.swift; sourceTree = "<group>"; };
+		4413F7C455DA3CC21056948C /* LCDock.dylib */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "compiled.mach-o.dylib"; path = LCDock.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		4588A2FDBE182A009915EFBB /* Bootstrap.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Bootstrap.m; sourceTree = "<group>"; };
+		52D2E96895DBF9E0B2DB166C /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		8B0C3956AA787183303BB856 /* DockPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockPanel.swift; sourceTree = "<group>"; };
+		9310560E33592FD9D70F359B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A95664FC42D668788E9E34B8 /* Entry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Entry.swift; sourceTree = "<group>"; };
+		BBBEE69CEF0EA2195ABAF961 /* Runtime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Runtime.swift; sourceTree = "<group>"; };
+		C65D15F12C9D876A1D2D9F21 /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		D444E27B794E5163FE77641D /* AppCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCatalog.swift; sourceTree = "<group>"; };
+		DC0F7C820EA7F19A95BE974A /* AppSettingsBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsBridge.swift; sourceTree = "<group>"; };
+		EABCA0257A39CAEF7F2F886A /* DockHandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockHandle.swift; sourceTree = "<group>"; };
+		F01570137F084F58881C08F2 /* DockOverlayWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockOverlayWindow.swift; sourceTree = "<group>"; };
+		F2772FDED0D41CD71C1EE6A0 /* DockCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockCoordinator.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		959E255AF111C5335AA87410 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				268BEC665DB990DEC9F88672 /* LCDock.dylib in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		501A7BC596F0D9C37FCA460E /* LCDockBuildHost */ = {
+			isa = PBXGroup;
+			children = (
+				52D2E96895DBF9E0B2DB166C /* App.swift */,
+			);
+			path = LCDockBuildHost;
+			sourceTree = "<group>";
+		};
+		902AA30C3B4F21AEBD2D1712 = {
+			isa = PBXGroup;
+			children = (
+				FC5C7A91D31320FE6A6C8596 /* LCDock */,
+				501A7BC596F0D9C37FCA460E /* LCDockBuildHost */,
+				BA69B0CBDB1A2D583DB09E68 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BA69B0CBDB1A2D583DB09E68 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4413F7C455DA3CC21056948C /* LCDock.dylib */,
+				392EBDF61F5646B37D29B8B0 /* LCDockBuildHost.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FC5C7A91D31320FE6A6C8596 /* LCDock */ = {
+			isa = PBXGroup;
+			children = (
+				D444E27B794E5163FE77641D /* AppCatalog.swift */,
+				DC0F7C820EA7F19A95BE974A /* AppSettingsBridge.swift */,
+				4588A2FDBE182A009915EFBB /* Bootstrap.m */,
+				20C47D3CAFEE5DFC9625587B /* DockAppearance.swift */,
+				F2772FDED0D41CD71C1EE6A0 /* DockCoordinator.swift */,
+				EABCA0257A39CAEF7F2F886A /* DockHandle.swift */,
+				377BC99A11F5B2CE4ACEB6A8 /* DockModels.swift */,
+				357F25062D225BA8FFF0E89D /* DockOverlayHost.swift */,
+				F01570137F084F58881C08F2 /* DockOverlayWindow.swift */,
+				8B0C3956AA787183303BB856 /* DockPanel.swift */,
+				A95664FC42D668788E9E34B8 /* Entry.swift */,
+				1CEBD9C6F8411B5CD78697B6 /* L10n.swift */,
+				C65D15F12C9D876A1D2D9F21 /* Preferences.swift */,
+				24E8A8221B2761F262160489 /* RunningRegistry.swift */,
+				BBBEE69CEF0EA2195ABAF961 /* Runtime.swift */,
+				9310560E33592FD9D70F359B /* SettingsView.swift */,
+				3C9E9BA2D9C9C8D7954C1BFF /* WindowChrome.swift */,
+			);
+			path = LCDock;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		56795499D8969141823F18E8 /* LCDock */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 627B2A9F6176E743EECA198F /* Build configuration list for PBXNativeTarget "LCDock" */;
+			buildPhases = (
+				5EF2E4ECDDE15BF45965F519 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LCDock;
+			packageProductDependencies = (
+			);
+			productName = LCDock;
+			productReference = 4413F7C455DA3CC21056948C /* LCDock.dylib */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		E3B2CED8A931352215D34F4D /* LCDockBuildHost */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EBAAC2EFCBA5B07C04644C70 /* Build configuration list for PBXNativeTarget "LCDockBuildHost" */;
+			buildPhases = (
+				9F5CBA9C5322C7EA4C711B49 /* Sources */,
+				1F9587C2F76DA240D837168C /* Resources */,
+				959E255AF111C5335AA87410 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1E7A4BF4E24A52927E3D307A /* PBXTargetDependency */,
+			);
+			name = LCDockBuildHost;
+			packageProductDependencies = (
+			);
+			productName = LCDockBuildHost;
+			productReference = 392EBDF61F5646B37D29B8B0 /* LCDockBuildHost.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		826334EC09F9948ABF2A1490 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					56795499D8969141823F18E8 = {
+						ProvisioningStyle = Automatic;
+					};
+					E3B2CED8A931352215D34F4D = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 8F8A006861D800AB4E9230EE /* Build configuration list for PBXProject "LCDock" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 902AA30C3B4F21AEBD2D1712;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = BA69B0CBDB1A2D583DB09E68 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				56795499D8969141823F18E8 /* LCDock */,
+				E3B2CED8A931352215D34F4D /* LCDockBuildHost */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1F9587C2F76DA240D837168C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A05F5D77BFBB2396493D3FFF /* LCDock.dylib in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5EF2E4ECDDE15BF45965F519 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C8BCA96421B18565D7B3DC2C /* AppCatalog.swift in Sources */,
+				C9C7B450BBFBBD0ABCCAC7D3 /* AppSettingsBridge.swift in Sources */,
+				024FD294E5BC7BCF738278D4 /* Bootstrap.m in Sources */,
+				7359783A658E4B3ECF34A5DE /* DockAppearance.swift in Sources */,
+				D2FC5E20172FFB5A9618C947 /* DockCoordinator.swift in Sources */,
+				25350C11E246682674C48D76 /* DockHandle.swift in Sources */,
+				64C769FA92FBFAFA3D26D7FE /* DockModels.swift in Sources */,
+				A2D45FB1D8718A084D2BC584 /* DockOverlayHost.swift in Sources */,
+				9A254EE444F384B4EF7EC2D2 /* DockOverlayWindow.swift in Sources */,
+				570BE8AB17499B481411E108 /* DockPanel.swift in Sources */,
+				07F2A2B6FBE80BEAE273D46E /* Entry.swift in Sources */,
+				71E755F0C3CF38015CE0E024 /* L10n.swift in Sources */,
+				7BCF284EC6C87217FDD76868 /* Preferences.swift in Sources */,
+				C760873878C8B5B6AF6734D6 /* RunningRegistry.swift in Sources */,
+				ADD8B0B3673490AF17DC1E1D /* Runtime.swift in Sources */,
+				65705D78DA581F68384AAB9E /* SettingsView.swift in Sources */,
+				BFB75CEFD4F7078FCA7F4968 /* WindowChrome.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9F5CBA9C5322C7EA4C711B49 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A9F332065869D6C14F7AD236 /* App.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1E7A4BF4E24A52927E3D307A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 56795499D8969141823F18E8 /* LCDock */;
+			targetProxy = F33C39FEA505A0F95E5559D4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		11A988FEBF6EF821C5187438 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhang.lcdock.buildhost;
+				PRODUCT_NAME = LCDockBuildHost;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		11FECE4CBCAA77709F56A14F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		3C926D741AE4B5D2326B1A8C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_PREFIX = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				OTHER_LDFLAGS = "-Wl,-adhoc_codesign";
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhang.lcdock.plugin;
+				PRODUCT_MODULE_NAME = LCDock;
+				PRODUCT_NAME = LCDock;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		401F9C89311470141DEFB21D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		7ACA85D70FD308A9B8C69512 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_PREFIX = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				OTHER_LDFLAGS = "-Wl,-adhoc_codesign";
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhang.lcdock.plugin;
+				PRODUCT_MODULE_NAME = LCDock;
+				PRODUCT_NAME = LCDock;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AE26AE954053F8C86B196A6C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhang.lcdock.buildhost;
+				PRODUCT_NAME = LCDockBuildHost;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		627B2A9F6176E743EECA198F /* Build configuration list for PBXNativeTarget "LCDock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7ACA85D70FD308A9B8C69512 /* Debug */,
+				3C926D741AE4B5D2326B1A8C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8F8A006861D800AB4E9230EE /* Build configuration list for PBXProject "LCDock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				401F9C89311470141DEFB21D /* Debug */,
+				11FECE4CBCAA77709F56A14F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		EBAAC2EFCBA5B07C04644C70 /* Build configuration list for PBXNativeTarget "LCDockBuildHost" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE26AE954053F8C86B196A6C /* Debug */,
+				11A988FEBF6EF821C5187438 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 826334EC09F9948ABF2A1490 /* Project object */;
+}
