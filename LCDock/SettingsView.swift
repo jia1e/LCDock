@@ -3,7 +3,8 @@ import UIKit
 
 struct DockSettingsView: View {
     @ObservedObject private var prefs = DockPreferences.shared
-    @State private var showAppList = false
+    @State private var navigationController: UINavigationController?
+    @State private var showAppListFallback = false
 
     var body: some View {
         Form {
@@ -57,7 +58,7 @@ struct DockSettingsView: View {
             // settings level as the appearance controls above.
             Section {
                 Button {
-                    showAppList = true
+                    openAppList()
                 } label: {
                     HStack(spacing: 12) {
                         Label(L10n.text("App", "App"), systemImage: "square.grid.2x2")
@@ -75,8 +76,87 @@ struct DockSettingsView: View {
             }
         }
         .navigationTitle("LCDock")
-        .fullScreenCover(isPresented: $showAppList) {
-            DockAppListView()
+        .background(DockNavigationControllerReader { controller in
+            guard let controller else { return }
+            if navigationController !== controller {
+                navigationController = controller
+            }
+        })
+        // Only used if the hosting navigation controller could not be
+        // resolved at runtime; the normal path pushes onto that stack.
+        .fullScreenCover(isPresented: $showAppListFallback) {
+            NavigationStack {
+                DockAppListView(showsCustomBackButton: true)
+            }
+        }
+    }
+
+    private func openAppList() {
+        guard let navigationController else {
+            NSLog("[LCDock] navigation controller unavailable; showing modal App list")
+            showAppListFallback = true
+            return
+        }
+        let host = UIHostingController(rootView: DockAppListView())
+        host.title = "App"
+        host.navigationItem.largeTitleDisplayMode = .never
+        navigationController.pushViewController(host, animated: true)
+    }
+}
+
+/// Finds the UIKit navigation controller that hosts LC's SwiftUI settings
+/// stack.  A SwiftUI UIHostingController's root doesn't inherit the outer
+/// SwiftUI navigation environment, so we use this instead of assuming a
+/// NavigationLink inside the hosted page would push.
+private struct DockNavigationControllerReader: UIViewControllerRepresentable {
+    let onResolve: (UINavigationController?) -> Void
+
+    func makeUIViewController(context: Context) -> ReaderController {
+        let controller = ReaderController()
+        controller.onResolve = onResolve
+        DispatchQueue.main.async { controller.resolve() }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: ReaderController, context: Context) {
+        controller.onResolve = onResolve
+        DispatchQueue.main.async { controller.resolve() }
+    }
+
+    final class ReaderController: UIViewController {
+        var onResolve: ((UINavigationController?) -> Void)?
+
+        override func loadView() {
+            let view = UIView(frame: .zero)
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = false
+            self.view = view
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            resolve()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            resolve()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            resolve()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            resolve()
+        }
+
+        func resolve() {
+            guard let onResolve else { return }
+            let controller = navigationController
+            DispatchQueue.main.async { onResolve(controller) }
         }
     }
 }

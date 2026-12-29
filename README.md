@@ -43,7 +43,8 @@ LiveContainer **main** 的宿主-only 多任务 Dock 插件。它把 LiveContain
 - 设置页（LiveContainer `设置 → Add-ons → LCDock`）：
   - 启用/关闭、左右边缘、图标大小；
   - Dock 最大高度（超过时内部滚动）、自动收起时间；
-  - 与“外观”同级的 **App** 入口：全屏进入独立的 App 列表页面。
+  - 与“外观”同级的 **App** 入口：压入 LC 设置的同一个 `UINavigationController`
+    栈，成为正常的前进/返回页面（使用系统返回按钮和边缘返回手势）。
 - App 列表页面参考 CarPlay 的 App 管理布局：
   - 分为「固定的 App」和「更多 App」两块；
   - 固定的 App 左侧红色减号移除，更多 App 左侧绿色加号添加；所有已安装
@@ -143,8 +144,11 @@ cp xtool/LCDockBuildHost.app/LCDock.dylib dist/LCDock.dylib
 - `AppCatalog` 直接扫描 LC 的私有/共享 Applications 目录，并从每个 bundle 的 `Info.plist` / `LCAppInfo.plist` 读取图标、名称和容器。
 - `DockPanelController` 用 UIKit 实现固定项、分隔线和可滚动的图标栈；每个
   图标挂原生 `UIContextMenuInteraction`，菜单打开期间暂停自动收起。
-  App 设置页用 SwiftUI `List` + `ForEach.onMove` 实现常驻编辑模式的拖拽
-  排序，并用加号/减号在“固定的 App”和“更多 App”两个分区之间移动 App。
+  App 设置页通过宿主 `UINavigationController` push 一个 `UIHostingController`，
+  不额外嵌套 SwiftUI 导航容器；用 SwiftUI `List` + `ForEach.onMove` 实现
+  常驻编辑模式的拖拽排序，并用加号/减号在“固定的 App”和“更多 App”两个分区
+  之间移动 App。若运行时无法取得宿主导航控制器，才退回带自绘返回按钮的
+  `NavigationStack` 全屏模态兜底。
 ## 兼容性和已知限制
 
 - 目标多任务模式：LC 的 virtual-window 模式；iPad 为主要目标。

@@ -6,6 +6,11 @@ import UIKit
 /// all rows have an explicit add/remove control and the pinned block has
 /// native SwiftUI drag handles for reordering.
 struct DockAppListView: View {
+    /// Only the fallback modal presentation needs its own dismiss button;
+    /// the normal path is pushed onto LC's existing navigation stack and
+    /// gets the system back button.
+    let showsCustomBackButton: Bool
+
     @ObservedObject private var prefs = DockPreferences.shared
     @ObservedObject private var catalog = AppCatalog.shared
     @Environment(\.dismiss) private var dismiss
@@ -13,6 +18,10 @@ struct DockAppListView: View {
     /// Keep the reorder handles visible, as in the CarPlay App editor.
     @State private var editMode: EditMode = .active
     @State private var showClearConfirmation = false
+
+    init(showsCustomBackButton: Bool = false) {
+        self.showsCustomBackButton = showsCustomBackButton
+    }
 
     private var pinned: [PinnedApp] {
         prefs.pinned.filter { !isLiveContainerPin($0) }
@@ -30,42 +39,42 @@ struct DockAppListView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if pinned.isEmpty {
-                        Text(L10n.text("还没有固定的 App", "No pinned apps yet"))
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(Array(pinned.enumerated()), id: \.element.id) { _, pin in
-                        pinnedRow(pin)
-                    }
-                    .onMove { source, destination in
-                        prefs.movePin(from: source, to: destination)
-                    }
-                } header: {
-                    Text(L10n.text("固定的 App", "Pinned Apps"))
+        List {
+            Section {
+                if pinned.isEmpty {
+                    Text(L10n.text("还没有固定的 App", "No pinned apps yet"))
+                        .foregroundStyle(.secondary)
                 }
-
-                Section {
-                    if moreApps.isEmpty {
-                        Text(catalog.apps.isEmpty
-                             ? L10n.text("没有找到可用的 App", "No apps found")
-                             : L10n.text("所有 App 都已固定", "All apps are pinned"))
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(moreApps) { app in
-                        moreRow(app)
-                    }
-                } header: {
-                    Text(L10n.text("更多 App", "More Apps"))
+                ForEach(Array(pinned.enumerated()), id: \.element.id) { _, pin in
+                    pinnedRow(pin)
                 }
+                .onMove { source, destination in
+                    prefs.movePin(from: source, to: destination)
+                }
+            } header: {
+                Text(L10n.text("固定的 App", "Pinned Apps"))
             }
-            .listStyle(.insetGrouped)
-            .environment(\.editMode, $editMode)
-            .navigationTitle("App")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+
+            Section {
+                if moreApps.isEmpty {
+                    Text(catalog.apps.isEmpty
+                         ? L10n.text("没有找到可用的 App", "No apps found")
+                         : L10n.text("所有 App 都已固定", "All apps are pinned"))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(moreApps) { app in
+                    moreRow(app)
+                }
+            } header: {
+                Text(L10n.text("更多 App", "More Apps"))
+            }
+        }
+        .listStyle(.insetGrouped)
+        .environment(\.editMode, $editMode)
+        .navigationTitle("App")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsCustomBackButton {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
                         dismiss()
@@ -78,42 +87,42 @@ struct DockAppListView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.text("返回", "Back"))
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showClearConfirmation = true
-                    } label: {
-                        Text(L10n.text("清空", "Clear"))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(pinned.isEmpty ? Color.secondary : Color.red)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.thinMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(pinned.isEmpty)
-                    .accessibilityLabel(L10n.text("清空固定的 App", "Clear pinned apps"))
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    showClearConfirmation = true
+                } label: {
+                    Text(L10n.text("清空", "Clear"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(pinned.isEmpty ? Color.secondary : Color.red)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.thinMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(pinned.isEmpty)
+                .accessibilityLabel(L10n.text("清空固定的 App", "Clear pinned apps"))
+            }
+        }
+        .onAppear {
+            catalog.reload()
+            // The host app is the fixed Home item, never a user pin.
+            let cleaned = prefs.pinned.filter { !isLiveContainerPin($0) }
+            if cleaned.count != prefs.pinned.count {
+                prefs.pinned = cleaned
+            }
+        }
+        .alert(L10n.text("清空固定的 App？", "Clear pinned apps?"),
+               isPresented: $showClearConfirmation) {
+            Button(L10n.text("清空", "Clear"), role: .destructive) {
+                withAnimation {
+                    prefs.pinned = []
                 }
             }
-            .onAppear {
-                catalog.reload()
-                // The host app is the fixed Home item, never a user pin.
-                let cleaned = prefs.pinned.filter { !isLiveContainerPin($0) }
-                if cleaned.count != prefs.pinned.count {
-                    prefs.pinned = cleaned
-                }
-            }
-            .alert(L10n.text("清空固定的 App？", "Clear pinned apps?"),
-                   isPresented: $showClearConfirmation) {
-                Button(L10n.text("清空", "Clear"), role: .destructive) {
-                    withAnimation {
-                        prefs.pinned = []
-                    }
-                }
-                Button(L10n.text("取消", "Cancel"), role: .cancel) {}
-            } message: {
-                Text(L10n.text("所有 App 会移到“更多 App”，仍可重新添加。",
-                               "All apps move to More Apps and remain available to add again."))
-            }
+            Button(L10n.text("取消", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("所有 App 会移到“更多 App”，仍可重新添加。",
+                           "All apps move to More Apps and remain available to add again."))
         }
     }
 
