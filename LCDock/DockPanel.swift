@@ -343,7 +343,6 @@ final class DockItemView: UIButton {
         imageView?.layer.masksToBounds = true
         accessibilityLabel = entry.title
         accessibilityIdentifier = "lcdock.item." + entry.id
-        if entry.isHidden { alpha = 0.42 }
 
         runningDot.isUserInteractionEnabled = false
         runningDot.layer.cornerRadius = 3
