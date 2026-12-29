@@ -26,12 +26,6 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
 
-      - name: Install XcodeGen
-        run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-
       - name: Build LCDock
         run: bash scripts/build.sh
 

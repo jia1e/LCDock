@@ -54,8 +54,9 @@ shasum -a 256 dist/LCDock.dylib > dist/SHA256SUMS
 ## CI 和发布
 
 `.github/workflows/ci.yml` 在 push 到 `main`、pull request 和手动触发时
-运行：安装 XcodeGen、调用 `scripts/build.sh`、检查签名并上传
-`LCDock.dylib` 与 `SHA256SUMS` artifact。
+运行：直接使用仓库中已生成的 `LCDock.xcodeproj` 调用 `scripts/build.sh`，
+检查签名并上传 `LCDock.dylib` 与 `SHA256SUMS` artifact。修改
+`project.yml` 后请在本地先执行 `xcodegen generate` 并提交更新后的工程文件。
 
 `.github/workflows/release.yml` 在推送 `v*` tag 时运行，用相同流程构建，
 并通过 `gh release create` 创建 GitHub Release、上传上述两个文件。所需的
