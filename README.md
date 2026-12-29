@@ -43,11 +43,17 @@ LiveContainer **main** 的宿主-only 多任务 Dock 插件。它把 LiveContain
 - 设置页（LiveContainer `设置 → Add-ons → LCDock`）：
   - 启用/关闭、左右边缘、图标大小；
   - Dock 最大高度（超过时内部滚动）、自动收起时间；
-  - 固定 App 的添加、删除；点右上角“排序”进入 SwiftUI 排序模式后，拖动
-    右侧手柄调整顺序。
-- “添加 App”直接扫描 LC 的私有/共享 Applications 目录，用 `Info.plist`
-  读取名称、Bundle ID 和图标；列表不依赖 `LCAppInfo` 实例或 Swift 内部
-  模型，因此 LC 有已安装 App 时就会列出。
+  - 与“外观”同级的 **App** 入口：全屏进入独立的 App 列表页面。
+- App 列表页面参考 CarPlay 的 App 管理布局：
+  - 分为「固定的 App」和「更多 App」两块；
+  - 固定的 App 左侧红色减号移除，更多 App 左侧绿色加号添加；所有已安装
+    App 都可添加和移除，操作即写回 `DockPreferences.pinned`；
+  - 固定的 App 始终显示 SwiftUI 拖拽手柄，可直接拖动排序；
+  - 右上角「清空」会先确认，然后清空全部固定 App，它们回到「更多 App」；
+  - 固定的 LiveContainer Home 图标不在这份可编辑列表中。
+- App 列表直接扫描 LC 的私有/共享 Applications 目录，用 `Info.plist`
+  读取名称、Bundle ID 和图标；不依赖 `LCAppInfo` 实例或 Swift 内部模型，
+  因此 LC 有已安装 App 时就会列出。
 - 长按 Dock 图标菜单（窗口管理仅保留在这里）：
   - 窗口、全屏/退出全屏、隐藏、退出；
   - 固定 / 取消固定；
@@ -134,10 +140,11 @@ cp xtool/LCDockBuildHost.app/LCDock.dylib dist/LCDock.dylib
     将其隐藏，接管官方 Dock 的展示。
 - 进入新窗口（例如点击一个未运行的固定 App 后）时，插件用 LC 自己的
   `livecontainer://livecontainer-launch?...` URL 走正常启动流程。
-- `AppCatalog` 通过 `LCAppInfo` 和已安装 App 目录建立图标/名称/容器缓存。
+- `AppCatalog` 直接扫描 LC 的私有/共享 Applications 目录，并从每个 bundle 的 `Info.plist` / `LCAppInfo.plist` 读取图标、名称和容器。
 - `DockPanelController` 用 UIKit 实现固定项、分隔线和可滚动的图标栈；每个
   图标挂原生 `UIContextMenuInteraction`，菜单打开期间暂停自动收起。
-  固定项列表在设置页用 SwiftUI `ForEach.onMove` 拖拽排序。
+  App 设置页用 SwiftUI `List` + `ForEach.onMove` 实现常驻编辑模式的拖拽
+  排序，并用加号/减号在“固定的 App”和“更多 App”两个分区之间移动 App。
 ## 兼容性和已知限制
 
 - 目标多任务模式：LC 的 virtual-window 模式；iPad 为主要目标。

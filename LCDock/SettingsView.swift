@@ -3,9 +3,7 @@ import UIKit
 
 struct DockSettingsView: View {
     @ObservedObject private var prefs = DockPreferences.shared
-    @ObservedObject private var catalog = AppCatalog.shared
-    @State private var showAddSheet = false
-    @State private var editMode: EditMode = .inactive
+    @State private var showAppList = false
 
     var body: some View {
         Form {
@@ -55,188 +53,30 @@ struct DockSettingsView: View {
                                "When the icons exceed the maximum height, the dock scrolls."))
             }
 
+            // The App list lives on its own page, entered at the same
+            // settings level as the appearance controls above.
             Section {
-                if prefs.pinned.isEmpty {
-                    Text(L10n.text("还没有固定的 App", "No pinned apps yet"))
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(Array(prefs.pinned.enumerated()), id: \.element.id) { _, app in
+                Button {
+                    showAppList = true
+                } label: {
                     HStack(spacing: 12) {
-                        appIcon(for: app)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.displayName).lineLimit(1)
-                            if !app.relativeBundlePath.isEmpty {
-                                Text(app.relativeBundlePath)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        if editMode != .active {
-                            Button(role: .destructive) {
-                                prefs.removePin(app)
-                            } label: {
-                                Image(systemName: "trash")
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel(L10n.text("删除", "Delete"))
-                        }
+                        Label(L10n.text("App", "App"), systemImage: "square.grid.2x2")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
-                .onMove { source, destination in
-                    prefs.movePin(from: source, to: destination)
-                }
-                if editMode != .active {
-                    Button {
-                        catalog.reload()
-                        showAddSheet = true
-                    } label: {
-                        Label(L10n.text("添加 App", "Add App"), systemImage: "plus.circle")
-                    }
-                }
-            } header: {
-                Text(L10n.text("固定的 App", "Pinned Apps"))
+                .foregroundStyle(.primary)
             } footer: {
-                Text(L10n.text("点右上角“排序”后拖动右侧手柄调整顺序；顺序就是 Dock 中显示的顺序，运行中的固定 App 会保留原位置。",
-                               "Tap Reorder, then drag the handles at the right to change the dock order. Running pinned apps keep their slot."))
+                Text(L10n.text("管理固定的 App 和更多 App。",
+                               "Manage pinned apps and more apps."))
             }
         }
         .navigationTitle("LCDock")
-        .environment(\.editMode, $editMode)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if !prefs.pinned.isEmpty {
-                    Button(editMode == .active
-                           ? L10n.text("完成", "Done")
-                           : L10n.text("排序", "Reorder")) {
-                        withAnimation {
-                            editMode = editMode == .active ? .inactive : .active
-                        }
-                    }
-                }
-            }
-        }
-        .sheet(isPresented: $showAddSheet) {
-            NavigationView {
-                AddPinView(catalog: catalog,
-                           alreadyPinned: Set(prefs.pinned.map(\.id))) { app in
-                    pin(app)
-                }
-            }
-        }
-        .onAppear(perform: reloadApps)
-    }
-
-    private func reloadApps() {
-        catalog.reload()
-    }
-
-    private func pin(_ app: InstalledApp) {
-        prefs.addPin(PinnedApp(relativeBundlePath: app.relativeBundlePath,
-                               displayName: app.displayName,
-                               bundleIdentifier: app.bundleIdentifier,
-                               isShared: app.isShared,
-                               container: app.dataUUID))
-    }
-
-    @ViewBuilder
-    private func appIcon(for app: PinnedApp) -> some View {
-        let image = AppCatalog.shared.app(relativeBundlePath: app.relativeBundlePath)?.icon
-        if let image {
-            Image(uiImage: image)
-                .resizable()
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        } else {
-            Image(systemName: "app.dashed")
-                .frame(width: 36, height: 36)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct AddPinView: View {
-    @ObservedObject var catalog: AppCatalog
-    let alreadyPinned: Set<String>
-    let onPin: (InstalledApp) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-
-    private var candidates: [InstalledApp] {
-        catalog.apps.filter { !alreadyPinned.contains($0.id) }.filter {
-            query.isEmpty
-                || $0.displayName.localizedCaseInsensitiveContains(query)
-                || $0.bundleIdentifier.localizedCaseInsensitiveContains(query)
-                || $0.relativeBundlePath.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    var body: some View {
-        List(candidates) { app in
-            Button {
-                onPin(app)
-                dismiss()
-            } label: {
-                HStack(spacing: 12) {
-                    if let icon = app.icon {
-                        Image(uiImage: icon)
-                            .resizable()
-                            .frame(width: 40, height: 40)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    } else {
-                        Image(systemName: "app.dashed")
-                            .frame(width: 40, height: 40)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(app.displayName)
-                            .foregroundStyle(.primary)
-                        Text(app.bundleIdentifier.isEmpty
-                             ? app.relativeBundlePath : app.bundleIdentifier)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Image(systemName: "plus.circle")
-                        .foregroundStyle(.tint)
-                }
-            }
-            .buttonStyle(.plain)
-        }
-        .searchable(text: $query, prompt: L10n.text("搜索 App", "Search Apps"))
-        .navigationTitle(L10n.text("添加 App", "Add App"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { catalog.reload() }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.text("完成", "Done")) { dismiss() }
-            }
-        }
-        .overlay {
-            if candidates.isEmpty {
-                VStack(spacing: 10) {
-                    Text(!query.isEmpty
-                         ? L10n.text("没有匹配的 App", "No matching apps")
-                         : catalog.apps.isEmpty
-                            ? L10n.text("没有找到可用的 App", "No apps found")
-                            : L10n.text("所有 App 都已固定", "All apps are already pinned"))
-                        .foregroundStyle(.secondary)
-                    if catalog.apps.isEmpty {
-                        Button(L10n.text("重新扫描", "Rescan")) {
-                            catalog.reload()
-                        }
-                        if let reason = catalog.emptyReason {
-                            Text(reason)
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                                .multilineTextAlignment(.center)
-                        }
-                    }
-                }
-            }
+        .fullScreenCover(isPresented: $showAppList) {
+            DockAppListView()
         }
     }
 }
