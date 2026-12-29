@@ -189,44 +189,79 @@ final class AppCatalog: ObservableObject {
             if let image = UIImage(contentsOfFile: path) { return image }
         }
 
+        // Only the icon names declared by Info.plist are real app-icon
+        // candidates.  Do not scan every PNG containing "icon" here:
+        // LiveContainer's bundle has an unrelated DefaultIcon.png (a
+        // blueprint placeholder) that would otherwise steal the result.
         var names: [String] = []
         if let file = info["CFBundleIconFile"] as? String { names.append(file) }
+        if let name = info["CFBundleIconName"] as? String { names.append(name) }
         for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
-            if let icons = info[key] as? [String: Any],
-               let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
-               let files = primary["CFBundleIconFiles"] as? [String] {
-                names.append(contentsOf: files)
+            if let icons = info[key] as? [String: Any] {
+                if let name = icons["CFBundleIconName"] as? String { names.append(name) }
+                if let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
+                   let files = primary["CFBundleIconFiles"] as? [String] {
+                    names.append(contentsOf: files)
+                }
             }
         }
         if let files = info["CFBundleIconFiles"] as? [String] {
             names.append(contentsOf: files)
         }
+        var seen = Set<String>()
+        names = names.filter { seen.insert($0).inserted }
+
+        // On older iOS versions UIImage(named: "AppIcon") resolves the
+        // actual asset-catalog app icon (often the 1024px master).  Try
+        // that first, then the classic loose PNG files.
+        if let bundle = Bundle(url: bundleURL) {
+            var best: (Int, UIImage)?
+            for name in names {
+                guard let image = UIImage(named: name, in: bundle, compatibleWith: nil)
+                else { continue }
+                let pixels = pixelArea(of: image)
+                if best == nil || pixels > best!.0 { best = (pixels, image) }
+            }
+            if let best { return best.1 }
+        }
 
         let fm = FileManager.default
-        var candidates = Set<URL>()
+        var explicit = Set<URL>()
         for base in names {
             let variants = [base, base + ".png", base + "@2x.png", base + "@3x.png",
                             base + "~ipad.png", base + "@2x~ipad.png", base + "@3x~ipad.png"]
             for variant in variants {
                 let url = bundleURL.appendingPathComponent(variant)
-                if fm.fileExists(atPath: url.path) { candidates.insert(url) }
+                if fm.fileExists(atPath: url.path) { explicit.insert(url) }
             }
         }
+        if let image = bestImage(in: explicit) { return image }
 
-        // Also allow bundles that only expose a loose AppIcon*.png.
-        if let names = try? fm.contentsOfDirectory(atPath: bundleURL.path) {
-            for name in names where name.lowercased().contains("icon") && name.hasSuffix(".png") {
-                candidates.insert(bundleURL.appendingPathComponent(name))
+        // Legacy fallback for unusual bundles without usable Info.plist
+        // names.  Explicitly avoid the generic placeholder icon.
+        var loose = Set<URL>()
+        if let files = try? fm.contentsOfDirectory(atPath: bundleURL.path) {
+            for name in files {
+                let lower = name.lowercased()
+                guard lower.contains("icon"), lower.hasSuffix(".png"),
+                      !lower.contains("default") else { continue }
+                loose.insert(bundleURL.appendingPathComponent(name))
             }
         }
+        return bestImage(in: loose)
+    }
 
+    private static func pixelArea(of image: UIImage) -> Int {
+        image.cgImage.map { max($0.width * $0.height, 1) }
+            ?? Int(image.size.width * image.size.height)
+    }
+
+    private static func bestImage(in candidates: Set<URL>) -> UIImage? {
         var best: (Int, UIImage)?
         for url in candidates {
             guard let data = try? Data(contentsOf: url),
                   let image = UIImage(data: data) else { continue }
-            let pixels = image.cgImage.map {
-                max($0.width * $0.height, 1)
-            } ?? Int(image.size.width * image.size.height)
+            let pixels = pixelArea(of: image)
             if best == nil || pixels > best!.0 { best = (pixels, image) }
         }
         return best?.1

@@ -141,7 +141,7 @@ cp xtool/LCDockBuildHost.app/LCDock.dylib dist/LCDock.dylib
     将其隐藏，接管官方 Dock 的展示。
 - 进入新窗口（例如点击一个未运行的固定 App 后）时，插件用 LC 自己的
   `livecontainer://livecontainer-launch?...` URL 走正常启动流程。
-- `AppCatalog` 直接扫描 LC 的私有/共享 Applications 目录，并从每个 bundle 的 `Info.plist` / `LCAppInfo.plist` 读取图标、名称和容器。
+- `AppCatalog` 直接扫描 LC 的私有/共享 Applications 目录，并从每个 bundle 的 `Info.plist` / `LCAppInfo.plist` 读取图标、名称和容器。宿主 Home 图标只使用 `CFBundleIcons` / `CFBundleIconName` 声明的真实 AppIcon，不再把无前缀的 `DefaultIcon.png` 占位图当作候选。
 - `DockPanelController` 用 UIKit 实现固定项、分隔线和可滚动的图标栈；每个
   图标挂原生 `UIContextMenuInteraction`，菜单打开期间暂停自动收起。
   App 设置页通过宿主 `UINavigationController` push 一个 `UIHostingController`，
