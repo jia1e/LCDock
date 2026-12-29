@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to LCDock will be documented in this file. Version numbers
+follow Semantic Versioning.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-29
+
+### Added
+
+- Host-only LiveContainer UI add-on that replaces the stock multitasking dock
+  with a compact, edge-mounted vertical dock.
+- Handle-driven drawer: tap to toggle, finger-tracked drag to reveal or hide,
+  rubber-band overscroll when already open, and long-press repositioning.
+- 10pt edge margins on both the Handle and the open dock, safe-area-aware
+  placement, and rotation handling.
+- Adaptive light/dark colors, 12pt vertical Dock padding, and no artificial
+  icon outlines.
+- Pinned apps, automatically listed running apps, a divider before unpinned
+  running apps, and an edge-side running badge.
+- LiveContainer Home button that minimizes every multitask window and returns
+  to the host UI.
+- Long-press menu with a single Fullscreen toggle, contextual Show Window /
+  Hide Window, Pin/Unpin, Open Data Folder, and a destructive Quit action.
+- SwiftUI settings page with Dock and Appearance controls, a dedicated App
+  list page (Pinned Apps / More Apps, add/remove buttons, always-on drag
+  reordering, clear-all confirmation), and an About section with version,
+  repository link, and AGPL-3.0 license link.
+- Native system navigation for the App list page inside LiveContainer's
+  settings navigation stack.
+- GitHub Actions CI build and tag-triggered release workflow for
+  `LCDock.dylib` and `SHA256SUMS`.
+- GNU AGPL v3.0 license.

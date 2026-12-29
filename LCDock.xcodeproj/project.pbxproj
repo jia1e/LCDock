@@ -20,6 +20,7 @@
 		9A254EE444F384B4EF7EC2D2 /* DockOverlayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01570137F084F58881C08F2 /* DockOverlayWindow.swift */; };
 		A05F5D77BFBB2396493D3FFF /* LCDock.dylib in Resources */ = {isa = PBXBuildFile; fileRef = 4413F7C455DA3CC21056948C /* LCDock.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A2D45FB1D8718A084D2BC584 /* DockOverlayHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357F25062D225BA8FFF0E89D /* DockOverlayHost.swift */; };
+		A423BCE1D774AD06A5B1DF40 /* DockInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484EC5C292DDFD30F8535A23 /* DockInfo.swift */; };
 		A9F332065869D6C14F7AD236 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52D2E96895DBF9E0B2DB166C /* App.swift */; };
 		ADD8B0B3673490AF17DC1E1D /* Runtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBEE69CEF0EA2195ABAF961 /* Runtime.swift */; };
 		BFB75CEFD4F7078FCA7F4968 /* WindowChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9E9BA2D9C9C8D7954C1BFF /* WindowChrome.swift */; };
@@ -49,6 +50,7 @@
 		3C9E9BA2D9C9C8D7954C1BFF /* WindowChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowChrome.swift; sourceTree = "<group>"; };
 		4413F7C455DA3CC21056948C /* LCDock.dylib */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "compiled.mach-o.dylib"; path = LCDock.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		4588A2FDBE182A009915EFBB /* Bootstrap.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Bootstrap.m; sourceTree = "<group>"; };
+		484EC5C292DDFD30F8535A23 /* DockInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockInfo.swift; sourceTree = "<group>"; };
 		52D2E96895DBF9E0B2DB166C /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		8A663FAA4E98F87F8220B1AE /* DockAppListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockAppListView.swift; sourceTree = "<group>"; };
 		8B0C3956AA787183303BB856 /* DockPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockPanel.swift; sourceTree = "<group>"; };
@@ -109,6 +111,7 @@
 				8A663FAA4E98F87F8220B1AE /* DockAppListView.swift */,
 				F2772FDED0D41CD71C1EE6A0 /* DockCoordinator.swift */,
 				EABCA0257A39CAEF7F2F886A /* DockHandle.swift */,
+				484EC5C292DDFD30F8535A23 /* DockInfo.swift */,
 				377BC99A11F5B2CE4ACEB6A8 /* DockModels.swift */,
 				357F25062D225BA8FFF0E89D /* DockOverlayHost.swift */,
 				F01570137F084F58881C08F2 /* DockOverlayWindow.swift */,
@@ -223,6 +226,7 @@
 				7359783A658E4B3ECF34A5DE /* DockAppearance.swift in Sources */,
 				D2FC5E20172FFB5A9618C947 /* DockCoordinator.swift in Sources */,
 				25350C11E246682674C48D76 /* DockHandle.swift in Sources */,
+				A423BCE1D774AD06A5B1DF40 /* DockInfo.swift in Sources */,
 				64C769FA92FBFAFA3D26D7FE /* DockModels.swift in Sources */,
 				A2D45FB1D8718A084D2BC584 /* DockOverlayHost.swift in Sources */,
 				9A254EE444F384B4EF7EC2D2 /* DockOverlayWindow.swift in Sources */,

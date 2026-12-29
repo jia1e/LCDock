@@ -74,6 +74,50 @@ struct DockSettingsView: View {
                 Text(L10n.text("管理固定的 App 和更多 App。",
                                "Manage pinned apps and more apps."))
             }
+
+            Section {
+                HStack {
+                    Text(L10n.text("版本", "Version"))
+                    Spacer()
+                    Text(DockInfo.version)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                Link(destination: DockInfo.repositoryURL) {
+                    HStack(spacing: 12) {
+                        Label(L10n.text("GitHub 仓库", "GitHub Repository"),
+                              systemImage: "chevron.left.forwardslash.chevron.right")
+                        Spacer()
+                        Text(DockInfo.repositoryName)
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "arrow.up.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                Link(destination: DockInfo.licenseURL) {
+                    HStack(spacing: 12) {
+                        Label(L10n.text("开源协议", "License"), systemImage: "doc.text")
+                        Spacer()
+                        Text("AGPL-3.0")
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "arrow.up.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+            } header: {
+                Text(L10n.text("关于", "About"))
+            } footer: {
+                Text(L10n.text("LCDock 是 LiveContainer 的一个独立 UI Add-on。",
+                               "LCDock is an independent UI add-on for LiveContainer."))
+            }
         }
         .navigationTitle("LCDock")
         .background(DockNavigationControllerReader { controller in

@@ -28,4 +28,6 @@ if [[ -z "$DYLIB" ]]; then
 fi
 mkdir -p "$ROOT/dist"
 cp "$DYLIB" "$ROOT/dist/LCDock.dylib"
+(cd "$ROOT/dist" && shasum -a 256 LCDock.dylib > SHA256SUMS)
 echo "Wrote $ROOT/dist/LCDock.dylib"
+echo "Wrote $ROOT/dist/SHA256SUMS"

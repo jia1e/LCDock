@@ -1,156 +1,146 @@
 # LCDock
 
-LiveContainer **main** 的宿主-only 多任务 Dock 插件。它把 LiveContainer
-的虚拟多任务窗口收进一个可以从屏幕左/右边缘呼出的竖向 Dock，不依赖
-`zcontainer` fork。
+[![CI](https://github.com/jia1e/LCDock/actions/workflows/ci.yml/badge.svg)](https://github.com/jia1e/LCDock/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jia1e/LCDock?display_name=tag&sort=semver)](https://github.com/jia1e/LCDock/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-当前实现对应 `LiveContainer main` 的 `527ea7e`。插件只在运行时挂接现有
-类与 selector，不需要修改 LiveContainer 源码。
+LCDock 是一个运行在 **LiveContainer 宿主进程**中的多任务 Dock 插件。它把
+LiveContainer 的虚拟多任务窗口放进一个可以从屏幕左/右边缘呼出的竖向
+Dock，让 iPhone 和 iPad 上的多任务切换更顺手。
+
+> 当前版本：**0.1.0**。只支持 LiveContainer 的虚拟多任务窗口模式，不改变
+> LiveContainer 本体，也不需要给 LiveContainer 打补丁。
 
 ## 功能
 
-- 左右边缘各有可选的细胶囊指示符，隐藏时只在边缘附近留一条半透明胶囊。
-- 可见胶囊仍为 10×68pt，实际拖拽区域为 62×100pt：除胶囊本身外，
-  还覆盖胶囊到边缘之间的 10pt 空隙。
-- 横屏时按当前界面方向使用 `UIWindow.safeAreaInsets`：灵动岛所在侧让出
-  安全区，再额外保留 10pt 边距。Dock 面板展开后与 Handle 都不贴边，
-  和边缘保持 10pt 间距；竖屏同样如此。
-- 默认透明度 0.32；触摸时渐变为 0.96（低透明度），1.2 秒后渐变回 0.32。
-- **Handle 驱动的抽屉手势**（起点必须是 handle）：
-  - 向内拖动时，Handle 与 Dock 面板一起跟手从边缘拉出，不设“触发点”；
-  - 拉到 Dock 完全展开后继续向内拖，会有橡皮筋式的阻尼位移（最多约 35pt），
-    松手回弹；
-  - Dock 展开后 Handle 停在 Dock 内侧边缘（与面板保持 10pt 间隙），
-    从 Handle 向屏幕边缘拖回即可跟手收起；
-  - 轻点 Handle 会切换显示/隐藏（收起时打开，展开时收起）；点击 Dock
-    外区域、菜单失去焦点、Dock 自动收起或 App 失焦时会动画接回收起状态。
-- 长按 Handle 约 0.38 秒进入位置拖动（收起状态）：上下拖动改变垂直位置；
-  拖过屏幕中线后松手，吸附到另一侧。位置和侧边持久化。
-- Dock 同时显示固定 App 和运行中的 App：
-  - 第一个固定图标是 LiveContainer 主界面：点击会最小化所有多任务
-    窗口并回到 LiveContainer；
-  - 固定项按设置里的顺序排在其后，运行中的固定 App 不重复显示；
-  - 未固定的运行中 App 跟随在下面；存在未固定运行中 App 时，在固定项
-    和运行中项之间显示一条分割线；
-  - 运行中的图标在靠近屏幕边缘的一侧、与图标垂直居中位置显示 macOS
-    Dock 风格的小圆点（隐藏/最小化的窗口用橙色圆点区分；图标本身保持
-    正常透明度，回到 LiveContainer 后不会变淡）。
-- 面板上下内边距为 12pt；背景、Handle/Dock 外框描边、图标底和运行时
-  圆点使用随浅色/深色主题自适应的 `DockAppearance` 颜色，浅色下改用
-  深色墨线描边。每个 App 图标本身不加描边，避免圆角出现白边。
-- 面板的滚动层会关闭 iOS 26 的 `topEdgeEffect` / `bottomEdgeEffect`，
-  不在 Dock 上下两端显示模糊覆盖条。
-- 设置页（LiveContainer `设置 → Add-ons → LCDock`）：
-  - 启用/关闭、左右边缘、图标大小；
-  - Dock 最大高度（超过时内部滚动）、自动收起时间；
-  - 与“外观”同级的 **App** 入口：压入 LC 设置的同一个 `UINavigationController`
-    栈，成为正常的前进/返回页面（使用系统返回按钮和边缘返回手势）。
-- App 列表页面参考 CarPlay 的 App 管理布局：
-  - 分为「固定的 App」和「更多 App」两块；
-  - 固定的 App 左侧红色减号移除，更多 App 左侧绿色加号添加；所有已安装
-    App 都可添加和移除，操作即写回 `DockPreferences.pinned`；
-  - 固定的 App 始终显示 SwiftUI 拖拽手柄，可直接拖动排序；
-  - 右上角「清空」会先确认，然后清空全部固定 App，它们回到「更多 App」；
-  - 固定的 LiveContainer Home 图标不在这份可编辑列表中。
-- App 列表直接扫描 LC 的私有/共享 Applications 目录，用 `Info.plist`
-  读取名称、Bundle ID 和图标；不依赖 `LCAppInfo` 实例或 Swift 内部模型，
-  因此 LC 有已安装 App 时就会列出。
-- 长按 Dock 图标菜单（窗口管理仅保留在这里，按组用分隔线隔开）：
-  - 全屏 / 退出全屏（按当前状态二选一，切换 LC 的最大化窗口状态）；
-  - 窗口隐藏时显示「显示窗口」，可见时显示「隐藏窗口」；
-  - 固定 / 取消固定；
-  - 打开数据文件夹（使用 LC 的 `shareddocuments://` 方式）；
-  - 退出（仅运行中的 App，红色 destructive，排在最后）。
-- Handle 与 Dock 面板位于同一个全屏透明窗口中（同一窗口层级）：正常时
-  Handle 在面板之上可拖拽；长按图标时 UIKit 的菜单容器在二者之上，不会被
-  Handle 遮挡。窗口只在 Handle / Dock 区域接收触摸，其余触摸穿透到宿主。
-  菜单失去焦点即关闭 Dock，而不是等点击图标。
-- 隐藏官方侧边 Dock，隐藏窗口原生顶部栏；顶部保留一条不可见拖动区。
-- 自动弹出运行时 Dock 窗口不成为 key window；滚动会重置自动收起的
-  计时，长按菜单打开期间暂停计时，菜单失去焦点时直接收起 Dock。
+- **边缘 Handle**：贴边显示细胶囊；轻点显示/隐藏 Dock，向内、向外拖动
+  时 Dock 与 Handle 一起跟手移动，完全打开后继续向内拖会有弹性回弹。
+- **可调整位置**：Dock 收起时长按 Handle 约 0.38 秒后可上下拖动，松手会
+  自动吸附到最近的左右边缘；水平安全区和 10pt 边距都会跟随屏幕方向变化。
+- **固定 App**：在设置里固定常用 App；固定的 App 会按你排列的顺序显示。
+- **运行中的 App**：Dock 会出现在 LiveContainer 中运行的 App，未固定的
+  运行中 App 与固定项之间会用分割线分开；运行中的图标旁会显示小圆点。
+- **窗口管理**：长按 Dock 图标可以全屏/退出全屏、显示/隐藏窗口、退出
+  App、固定/取消固定，以及打开该 App 的私有数据文件夹。
+- **回到 LiveContainer**：Dock 第一个图标是 LiveContainer 主界面，点击会
+  最小化所有多任务窗口并回到主界面。
+- **外观**：支持浅色/深色模式、图标大小、Dock 最大高度、自动收起延迟；
+  Dock 上下内边距为 12pt。
+- **App 管理页面**：与「外观」同级的 App 入口会进入独立页面；「固定的
+  App」可拖动排序或用减号移除，「更多 App」可用加号添加。右上角「清空」
+  可一键清空固定项，操作前会确认。
+- **关于**：LCDock 设置页底部会显示版本号、GitHub 仓库入口和开源协议。
+
+## 环境要求
+
+- iOS 16 或更高版本（构建需要 iOS 26 或更新的 SDK）。
+- 安装了 **LiveContainer main** 的虚拟多任务功能。
+- 插件只会在 LiveContainer 宿主进程中启用；在 guest App 进程中不会生效。
 
 ## 安装
 
-1. 取 `dist/LCDock.dylib`（或自行构建）。
-2. 放进 LiveContainer 的 `Tweaks/UIAddOns/` 目录。
-3. 确保 LiveContainer 的 UI Add-ons 功能处于启用状态；重启后进入
-   `设置 → Add-ons` 启用 LCDock。
-4. 同一页的 LCDock 行可进入 LCDock 设置。
+1. 从 [Releases](https://github.com/jia1e/LCDock/releases) 下载最新版本的
+   `LCDock.dylib` 和 `SHA256SUMS`。
+2. 在下载目录校验文件（可选）：
 
-只装在 LiveContainer 宿主进程；插件检测到 guest 进程会自行退出。
+   ```sh
+   shasum -a 256 -c SHA256SUMS
+   ```
 
-仓库内 `dist/LCDock.dylib` 是本次构建产物，SHA-256 见
-`dist/SHA256SUMS`。
+3. 把 `LCDock.dylib` 放进 LiveContainer 的 `Tweaks/UIAddOns/` 目录。
+4. 确认 LiveContainer 的 UI Add-ons 功能已开启，然后完全退出并重新打开
+   LiveContainer。
+5. 进入 LiveContainer 的 `设置 → Add-ons → LCDock`，启用插件，再进入
+   同一行的 LCDock 设置页。
 
-## 构建
+> 如果 LiveContainer 的设置名称略有不同，请在 Add-ons 页面找
+> `LCDock` 这一项。
 
-要求：带 iOS 26+ SDK 的 Xcode、XcodeGen。仓库带着生成好的
-`LCDock.xcodeproj`；修改 `project.yml` 后重新生成。
+## 使用
+
+### Handle 手势
+
+- **轻点 Handle**：显示或隐藏 Dock。
+- **向内拖动**：Dock 和 Handle 会跟随手指一起从边缘拉出；完全展开后继续
+  向内拖会有弹性位移，松手回到完全展开。
+- **向外拖动**：Dock 会跟随手指收回，松手后关闭。
+- **长按 Handle**：进入位置调整状态后上下拖动；拖过屏幕中线后松手可切换
+  到另一侧边缘。
+
+Handle 默认使用低透明度显示，触摸时会变清晰，延迟一段时间后恢复。Dock
+和 Handle 始终与屏幕边缘保持 10pt 间距；Handle 的可拖动区域包含胶囊本身
+和到边缘之间的 10pt 空隙。
+
+### Dock 内容
+
+- 第一个位置永远是 **LiveContainer**。点击它会最小化全部多任务窗口并回到
+  LiveContainer 主界面。
+- 后面是**固定的 App**。
+- 如果存在未固定的运行中 App，固定项和运行中项之间会显示分割线。
+- 运行中的 App 图标旁会显示一个小圆点：普通运行状态为浅色，隐藏或最小化
+  的窗口为橙色；图标本身不会变淡。
+- 点击运行中的 App 会把对应窗口带到前台；点击未运行的固定 App 会通过
+  LiveContainer 正常启动它。
+- 点击 Dock 外部、打开过长按菜单后菜单失去焦点、应用进入后台，或等待自动
+  收起时间到达时，Dock 都会收起。
+
+### 长按图标菜单
+
+长按 Dock 中的 App 图标后会分组显示：
+
+1. 全屏 / 退出全屏（按当前最大化状态切换）
+2. 窗口隐藏时显示「显示窗口」，可见时显示「隐藏窗口」
+3. 固定 / 取消固定、打开数据文件夹（仅对拥有私有容器的非共享 App 可用）
+4. 退出（红色，仅运行中的 App 显示）
+
+### 设置
+
+在 `设置 → Add-ons → LCDock` 中打开设置页，可以：
+
+- 启用/关闭 LCDock，选择停靠左边缘或右边缘；
+- 调整图标大小、Dock 最大高度和自动收起时间；
+- 从 **App** 入口进入「固定的 App / 更多 App」页面：
+  - 点击红色减号把 App 从固定列表移除；
+  - 点击绿色加号把它添加到固定列表；
+  - 固定 App 右侧的拖拽手柄可直接拖动排序；
+  - 右上角「清空」会清空全部固定 App（会先确认）；
+- 在「关于」中查看版本号、GitHub 仓库和 AGPL-3.0 开源协议。
+
+## 已知限制
+
+- 仅支持 LiveContainer 的**虚拟多任务窗口**模式，不适用于其他模式或其他
+  多任务实现。
+- 当前 LiveContainer 的实现是一个 App 对应一个窗口；不支持把同一个 App
+  的多个窗口分到不同 Dock 项里，也没有分屏布局。
+- 共享 App 没有私有数据目录，因此「打开数据文件夹」不可用。
+- 插件依赖 LiveContainer main 的内部运行期 selector；如果 LiveContainer
+  更新了这些内部实现，需要等待 LCDock 适配。当前验证基线为 LiveContainer
+  main `527ea7e`。
+- 当宿主 App 中未找到 LiveContainer 的预期运行期类时，插件会保持不激活并
+  只写入日志。
+
+## 从源码构建
+
+需要 macOS、Xcode（含 iOS 26+ SDK）和 XcodeGen：
 
 ```sh
-cd ~/GitHub/LiveContainer/LCDock
-scripts/build.sh          # 无签名 dylib → dist/LCDock.dylib
+git clone https://github.com/jia1e/LCDock.git
+cd LCDock
+xcodegen generate
+scripts/build.sh
 ```
 
-本机（macOS 14.4 + Xcode 15.3，没有安装 iOS platform）这次实际是在
-`xtool 2.0.0-beta.6` + Xcode 27.2 SDK + Swift 6.4.2 的 Docker 容器里交叉
-编译的，命令为：
+构建产物位于 `dist/LCDock.dylib` 和 `dist/SHA256SUMS`。完整的构建、交叉
+编译和发布流程见 [docs/BUILDING.md](docs/BUILDING.md)；实现细节见
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。每个版本的变更记录见
+[CHANGELOG.md](CHANGELOG.md)。
 
-```sh
-cd /work/LCDock
-export PATH=/opt/swift642/usr/bin:$PATH
-taskset -c 0 xtool dev build --configuration release --scheme LCDockBuildHost
-cp xtool/LCDockBuildHost.app/LCDock.dylib dist/LCDock.dylib
-```
+## 反馈
 
-`LCDockBuildHost` 只存在，是为了让 xtool 的 iOS 构建有 application target；
-它不是发布物。`project.yml` 中 `LCDock` 是真正的 dynamic library 目标。
+请在 [GitHub Issues](https://github.com/jia1e/LCDock/issues) 中反馈问题；
+提交时请注明 LiveContainer 版本、iOS 版本和设备型号。
 
-## 实现说明
+## 许可证
 
-- `DockCoordinator`：定时检查、窗口生命周期、边缘胶囊与 Dock 面板的显示、
-  手势、自动收起和菜单动作。
-- `WindowChrome`：运行时 hook。
-  - `MultitaskDockManager addRunningApp:appUUID:view:` / `removeRunningApp:`：
-    建立运行窗口表（因为 main 的 `apps` 等是 Swift 内部状态，不适合直接
-    KVC）。
-  - `DecoratedAppSceneViewController updateVerticalConstraints`：
-    在普通窗口状态强制采用无导航栏的约束；最大化时沿用 main 自己的
-    `isCollapsed` 路径。窗口顶部的透明拖动条通过 `moveWindow:` 保持可拖动。
-  - 通过设置 `isCollapsed=true` 并 `Mirror` 拿到 `hostingController` 的 view
-    将其隐藏，接管官方 Dock 的展示。
-- 进入新窗口（例如点击一个未运行的固定 App 后）时，插件用 LC 自己的
-  `livecontainer://livecontainer-launch?...` URL 走正常启动流程。
-- `AppCatalog` 直接扫描 LC 的私有/共享 Applications 目录，并从每个 bundle 的 `Info.plist` / `LCAppInfo.plist` 读取图标、名称和容器。宿主 Home 图标只使用 `CFBundleIcons` / `CFBundleIconName` 声明的真实 AppIcon，不再把无前缀的 `DefaultIcon.png` 占位图当作候选。
-- `DockPanelController` 用 UIKit 实现固定项、分隔线和可滚动的图标栈；每个
-  图标挂原生 `UIContextMenuInteraction`，菜单打开期间暂停自动收起。
-  App 设置页通过宿主 `UINavigationController` push 一个 `UIHostingController`，
-  不额外嵌套 SwiftUI 导航容器；用 SwiftUI `List` + `ForEach.onMove` 实现
-  常驻编辑模式的拖拽排序，并用加号/减号在“固定的 App”和“更多 App”两个分区
-  之间移动 App。若运行时无法取得宿主导航控制器，才退回带自绘返回按钮的
-  `NavigationStack` 全屏模态兜底。
-## 兼容性和已知限制
-
-- 目标多任务模式：LC 的 virtual-window 模式；iPad 为主要目标。
-- 所有 host 入口在启动时检查；缺少关键 selector 时插件保持 inert。
-  main 以后改动这些内部 selector 时，需要按新符号重新验证。
-- 面板和胶囊的位置按屏幕可用安全区计算，并每 0.4 秒对旋转/尺寸变化做
-  一次校正；尚未在真机上做交互测试。
-- 未实现分屏；下一期可把运行窗口表扩展为 window-group（Dock 项和窗口
-  身份分开，不以 `appUUID` 唯一）。当前 main 的 `DockAppModel` 本身仍是
-  一 App 一窗口。
-- 多容器场景下，固定项记录创建固定时的容器；如需切换容器，可用 App 页
-  的菜单，或重新固定。
-- 非共享 App 才显示「打开数据文件夹」，与 App 页菜单一致。
-- 不适用于 zcontainer fork：二者的类、状态字段和窗口实现不同。
-
-## 文件
-
-```text
-LCDock/
-  LCDock/                  Swift + Objective-C 源码
-  LCDockBuildHost/         仅 xtool 构建用的空壳 App
-  scripts/build.sh         Xcode 构建
-  project.yml              XcodeGen 配置
-  dist/LCDock.dylib        本次构建产物
-```
+本项目采用 **GNU Affero General Public License v3.0（AGPL-3.0）**，
+详见 [LICENSE](LICENSE)。

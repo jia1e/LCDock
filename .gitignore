@@ -4,6 +4,7 @@
 # Xcode build products and per-user state
 build/
 DerivedData/
+dist/
 *.xcuserstate
 xcuserdata/
 *.xcuserdatad/
