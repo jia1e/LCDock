@@ -19,14 +19,18 @@ selector 的地方，均属于未公开的内部实现：
 | --- | --- |
 | `Bootstrap.m` | `__attribute__((constructor))`，进程加载时调用 `LCDockStart` |
 | `Entry.swift` | 把启动切换到主队列后交给 `DockCoordinator` |
-| `DockCoordinator.swift` | 生命周期、窗口 overlay、抽屉手势状态机、菜单动作和设置注册 |
+| `DockCoordinator.swift` | 生命周期、窗口 overlay、手势/布局调度和窗口动作 |
+| `DockGeometry.swift` | Handle 与面板的纯几何计算（安全区、比例、橡皮筋） |
+| `DockDrawerState.swift` | 抽屉的纯数值状态与开/合阈值 |
+| `DockMenuBuilder.swift` | Dock 图标长按菜单的结构与文案 |
+| `HostIntegration.swift` | 宿主 Add-on API 的类型化动态调用入口 |
 | `DockHandle.swift` | 边缘 Handle 的视图、点击和拖拽手势 |
 | `DockPanel.swift` | Dock 面板、Home 项、App 项、运行中 badge，以及全屏宿主控制器 |
 | `DockOverlayHost.swift` | 单窗口的根控制器：把 Handle 和面板放进同一视图层级 |
 | `DockOverlayWindow.swift` | 不抢 key window 的 overlay `UIWindow` 和触摸穿透 |
 | `WindowChrome.swift` | LiveContainer 多任务窗口的 runtime hook 和 chrome 调整 |
 | `RunningRegistry.swift` | 内存中的运行窗口表和状态查询 |
-| `AppCatalog.swift` | 从宿主 App 模型建目录/索引，调用宿主图标生成与启动桥 |
+| `AppCatalog.swift` | 从宿主 App 模型建目录、索引和快照字段 |
 | `Preferences.swift` | 偏好设置与只保存身份的最小 `PinnedApp` |
 | `SettingsView.swift` | 主设置页、App 设置入口、关于页和宿主导航控制器访问器 |
 | `DockAppListView.swift` | 固定 App / 更多 App 管理页 |
@@ -71,9 +75,14 @@ selector 的地方，均属于未公开的内部实现：
 
 检查通过后，用 `Runtime.swizzle` 把 hook selector 与原实现交换，并保存
 `MultitaskDockManager.shared` 的引用。bootstrap 同时从宿主的
-`LCUITweakHelper.apps()` / `hiddenApps()` 载入 App 目录。若插件在已有窗口
+`HostIntegration.apps()` / `hiddenApps()` 载入 App 目录。若插件在已有窗口
 出现后才加载，`adoptExistingWindows()` 会从 manager 的 `windowHostingView`
 中补录它们。
+
+窗口/场景相关的 view 查找留在 `DockCoordinator` 的 `activeScene()` /
+`hostWindow(in:)`；它们负责取得 `bounds` 和 `safeAreaInsets`，再构造纯值
+`DockGeometry`。`DockDrawerState` 只保存 `progress`、`elastic`、pan/animation
+标志和释放时目标；`DockMenuBuilder` 的 action closures 由 coordinator 注入。
 
 ## 3. Window hooks
 
@@ -149,7 +158,7 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 - Handle 的垂直位置以可拖动区域中心的归一化 `handleYRatio` 存储（0...1）。
 
 设 `W = panelContentSize.width`，`g = 10`（边缘间距），`p` 为
-`drawerProgress`，`e` 为 `drawerElastic`（向内的 Extra 位移）：
+`DockDrawerState.progress`，`e` 为 `DockDrawerState.elastic`（向内的 Extra 位移）：
 
 - 面板 x（左侧，普通状态）：`safeLeft - W + p*(W+g) + e`；
 - 面板 x（右侧，普通状态）：`maxX - safeRight - p*(W+g) - e`；
@@ -158,15 +167,19 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 因此 `p = 0` 时 Dock 面板完全在屏幕外；`p = 1` 时面板与安全区之间保持
 10pt，Handle 的可拖动窗口紧贴面板内侧，可见胶囊再与面板间隔 10pt。
 
-抽屉状态有四个字段：
+抽屉的纯数值状态由 `DockDrawerState` 持有：
 
-- `drawerProgress`（0...1），
-- `drawerElastic`（超过完全打开后的额外位移），
-- `drawerPanActive`（手势进行中），
-- `isDrawerAnimating`（动画中）。
+- `progress`（0...1），
+- `elastic`（超过完全打开后的额外位移），
+- `isPanning`（手势进行中），
+- `isAnimating`（动画中），
+- 以及进行中手势的起点 `panStartProgress`。
 
-`tick()` 在这两个进行中状态下不重算几何，避免 0.4s 定时器打断手势或
-动画；还会在旋转后把 overlay window 的 frame 对齐到 scene 的 bounds。
+`DockGeometry` 接收 `bounds`、`safe` 和这些值，计算 `handleFrame` /
+`panelFrame` / `handleRatio` / `clampedHandleOrigin` 以及
+`rubberBandOffset`。这些计算不访问 UIKit 视图对象。`tick()` 在
+`isPanning || isAnimating` 时不重算几何，避免 0.4s 定时器打断手势或动画；
+还会在旋转后把 overlay window 的 frame 对齐到 scene 的 bounds。
 
 ## 6. 手势
 
@@ -211,7 +224,8 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 - 显示/隐藏图标取决于是否存在未固定的运行中 App，条件为
   `0 < pinnedCount < entries.count`，在固定项之后插入一条 5pt 高的分隔线。
 
-`DockItemView` 的菜单由 `DockCoordinator.menu(for:)` 生成。菜单按三组
+`DockItemView` 的菜单由 `DockMenuBuilder.menu(for:)` 生成（动作闭包由
+`DockCoordinator` 注入）。菜单按三组
 `UIMenu(options: .displayInline)` 排列，组间由系统绘制分隔线：
 
 1. 窗口状态：`全屏` 或 `退出全屏`，以及 `显示窗口`（隐藏时）或
@@ -236,7 +250,7 @@ LCDock 的简化聚焦逻辑。固定 App 的启动也走同一个 `runFromObjec
 `runFromObjectiveC`、`apps()`、`hiddenApps()` 都没有写进
 `LCUITweakHelper.h`，所以 LCDock 通过 Objective-C runtime 按 selector 调用；
 它们是 LiveContainer main 的 Add-on extension 提供的运行时 API，而不是
-永久 ABI。`isHostAPIReady` 会在启动时检查这些 selector 是否存在。
+永久 ABI。`HostIntegration.isSupported` 会在启动时检查这些 selector 是否存在。
 
 ## 8. App 列表与图标
 
@@ -280,16 +294,19 @@ JSON 带有旧的 `displayName`、`bundleIdentifier`、`container` 字段；这�
 `DockHomeButtonView` 根据 trait collection 选择，并在主题切换时更新。
 Home 图标由同一个生成器对 `Bundle.main.bundleURL` 生成。
 
-`HostIconProvider`、`HostAppLauncher` 和 App 列表方法都通过 Objective-C
-runtime 按 selector 调用。它们在宿主中虽由 `@objc` 暴露，但没有写进
-`LCUITweakHelper.h`（属于 LiveContainer main 的 Add-on extension，见
-`LCAppManagement.swift`），所以 LCDock 把这些调用视为可检查的运行时约定，
-并由 `isHostAPIReady` 在启动前检查 `apps`、`hiddenApps` 与
-`runFromObjectiveC...` 是否存在。
+`HostIntegration` 集中了宿主 App 列表、图标生成、`runFromObjectiveC` 启动、
+`minimizeAllWindowsWithExcept:` 和设置页注册的 selector 调用。它们在宿主
+中虽由 `@objc` 暴露，但部分没有写进 `LCUITweakHelper.h`（属于
+LiveContainer main 的 Add-on extension，见 `LCAppManagement.swift`），所以
+LCDock 把这些调用视为可检查的运行时约定，并在启动前由
+`HostIntegration.isSupported` 检查 `apps`、`hiddenApps` 与
+`runFromObjectiveC...` 是否存在。窗口 Chrome 的 hook selector 仍留在
+`WindowChrome` 里，因为它们只在 swizzle 流程中使用。
 
 ## 9. 设置与 App 管理页
 
-设置入口通过 `LCUITweakHelper.registerSettingsPage:` 注册，返回一个
+设置入口通过 `HostIntegration.registerSettingsPage`（回调宿主
+`LCUITweakHelper.registerSettingsPage:`）注册，返回一个
 `UIHostingController(rootView: DockSettingsView())`。主设置页是 SwiftUI
 `Form`，包含：
 
@@ -345,7 +362,7 @@ runtime 按 selector 调用。它们在宿主中虽由 `@objc` 暴露，但没�
 - 长按菜单打开时 `menuHoldCount` 阻止自动收起；菜单关闭后立即收起；
 - 点击面板外的 `outsideButton` 立即收起；
 - `UIApplication.willResignActiveNotification` 时收起，且不播放动画；
-- 收起是 `drawerProgress → 0` 的几何动画；完成后隐藏面板宿主并刷新
+- 收起是 `DockDrawerState.progress → 0` 的几何动画；完成后隐藏面板宿主并刷新
   Handle。
 
 ## 12. 已知边界

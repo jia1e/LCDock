@@ -67,19 +67,14 @@ final class AppCatalog: ObservableObject {
 
     private(set) var allApps: [InstalledApp] = []
     private var byID: [String: InstalledApp] = [:]
-    private var byPath: [String: InstalledApp] = [:]
     private var byContainer: [String: InstalledApp] = [:]
     private var byBundleID: [String: InstalledApp] = [:]
-    private var byDisplayName: [String: InstalledApp] = [:]
-
-    private static let hostListChangedName =
-        Notification.Name("LCUIAppListDidChangeNotification")
 
     private init() {
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(hostAppListDidChange),
-            name: Self.hostListChangedName,
+            name: HostIntegration.appListDidChangeNotification,
             object: nil)
     }
 
@@ -87,37 +82,24 @@ final class AppCatalog: ObservableObject {
         NotificationCenter.default.removeObserver(self)
     }
 
-    /// True when the host build has the add-on app-list bridge this file uses.
-    static var isHostAPIReady: Bool {
-        guard let cls = NSClassFromString("LCUITweakHelper") else { return false }
-        return class_getClassMethod(cls, NSSelectorFromString("apps")) != nil
-            && class_getClassMethod(cls, NSSelectorFromString("hiddenApps")) != nil
-            && HostAppLauncher.isAvailable
-    }
-
     @objc private func hostAppListDidChange() {
         reload()
     }
 
     func reload() {
-        let visibleModels = Self.hostAppList("apps")
-        let hiddenModels = Self.hostAppList("hiddenApps")
-        if visibleModels == nil || hiddenModels == nil {
-            NSLog("[LCDock] host app-list API unavailable")
-            apps = []
-            hiddenApps = []
-            rebuildIndexes()
-            NotificationCenter.default.post(name: .lcdockAppCatalogDidChange, object: nil)
-            return
-        }
+        // HostIntegration.isSupported is checked once in DockCoordinator.start.
+        // A missing selector never reaches a live coordinator, so these calls
+        // are expected to return real arrays here.
+        let visibleModels = HostIntegration.apps()
+        let hiddenModels = HostIntegration.hiddenApps()
 
         var seenVisible = Set<String>()
-        let visible = (visibleModels ?? []).compactMap {
+        let visible = visibleModels.compactMap {
             Self.makeApp(model: $0)
         }.filter { seenVisible.insert($0.id).inserted }
 
         var seenHidden = seenVisible
-        let hidden = (hiddenModels ?? []).compactMap {
+        let hidden = hiddenModels.compactMap {
             Self.makeApp(model: $0)
         }.filter { seenHidden.insert($0.id).inserted }
 
@@ -137,12 +119,10 @@ final class AppCatalog: ObservableObject {
 
     private func rebuildIndexes() {
         allApps = apps + hiddenApps
-        byID = [:]; byPath = [:]; byContainer = [:]; byBundleID = [:]; byDisplayName = [:]
+        byID = [:]; byContainer = [:]; byBundleID = [:]
         for app in allApps {
             byID[app.id] = app
-            if byPath[app.relativeBundlePath] == nil { byPath[app.relativeBundlePath] = app }
             if byBundleID[app.bundleIdentifier] == nil { byBundleID[app.bundleIdentifier] = app }
-            if byDisplayName[app.displayName] == nil { byDisplayName[app.displayName] = app }
             for container in app.containerUUIDs where byContainer[container] == nil {
                 byContainer[container] = app
             }
@@ -151,36 +131,18 @@ final class AppCatalog: ObservableObject {
     }
 
     func app(matching pin: PinnedApp) -> InstalledApp? {
-        byID[pin.id] ?? byPath[pin.relativeBundlePath]
+        byID[pin.id]
     }
 
-    func app(dataUUID: String) -> InstalledApp? {
-        byContainer[dataUUID]
-    }
-
-    func app(bundleIdentifier: String) -> InstalledApp? {
-        byBundleID[bundleIdentifier]
-    }
-
-    func app(displayName: String, dataUUID: String?) -> InstalledApp? {
-        if let dataUUID, let exact = app(dataUUID: dataUUID) { return exact }
-        return byDisplayName[displayName]
+    /// Primary identity is the running window's container UUID.  A window's
+    /// bundle ID is only a fallback when the host model's container list is
+    /// incomplete; display names are never used because they can be duplicated.
+    func app(forContainer container: String, bundleIdentifier: String?) -> InstalledApp? {
+        if let app = byContainer[container] { return app }
+        return bundleIdentifier.flatMap { byBundleID[$0] }
     }
 
     // MARK: - LiveContainer model access
-
-    private static func hostAppList(_ selectorName: String) -> [NSObject]? {
-        let selector = NSSelectorFromString(selectorName)
-        guard let cls = NSClassFromString("LCUITweakHelper"),
-              let method = class_getClassMethod(cls, selector)
-        else { return nil }
-        typealias ListIMP = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
-        let imp = unsafeBitCast(method_getImplementation(method), to: ListIMP.self)
-        guard let raw = imp(cls, selector)?.takeUnretainedValue() else { return nil }
-        // Swift [LCAppModel] is bridged to NSArray at this ObjC boundary.
-        let array = raw as? NSArray
-        return array?.compactMap { $0 as? NSObject }
-    }
 
     private static func makeApp(model: NSObject) -> InstalledApp? {
         guard let info = model.value(forKey: "appInfo") as? NSObject else { return nil }
@@ -212,8 +174,8 @@ final class AppCatalog: ObservableObject {
         let dataUUID = selected ?? string(info, "dataUUID")
 
         let bundleURL = string(info, "bundlePath").map(URL.init(fileURLWithPath:))
-        let light = HostIconProvider.image(bundleURL: bundleURL, dark: false)
-        let dark = HostIconProvider.image(bundleURL: bundleURL, dark: true)
+        let light = HostIntegration.icon(bundleURL: bundleURL, dark: false)
+        let dark = HostIntegration.icon(bundleURL: bundleURL, dark: true)
 
         return InstalledApp(model: model,
                             relativeBundlePath: path,
@@ -234,70 +196,5 @@ final class AppCatalog: ObservableObject {
     private static func bool(_ object: NSObject, _ key: String) -> Bool {
         guard object.responds(to: NSSelectorFromString(key)) else { return false }
         return (object.value(forKey: key) as? NSNumber)?.boolValue ?? false
-    }
-
-    static let hostIcons: (light: UIImage?, dark: UIImage?) = {
-        let bundleURL = Bundle.main.bundleURL
-        return (HostIconProvider.image(bundleURL: bundleURL, dark: false),
-                HostIconProvider.image(bundleURL: bundleURL, dark: true))
-    }()
-}
-
-/// Calls LiveContainer's own borderless icon generator:
-/// `+[UIImage generateIconForBundleURL:style:hasBorder:]` (LCUtils.h).
-///
-/// `LCAppInfo.iconIsDarkIcon:` always asks ImageServices for a bordered,
-/// masked icon, which is wrong for LCDock's borderless dock.  Going one level
-/// lower keeps the host's icon resolution behavior while passing
-/// `hasBorder:NO`.  GeneratedIconStyle: Light = 0, Dark = 1.
-enum HostIconProvider {
-    private static let selector = NSSelectorFromString("generateIconForBundleURL:style:hasBorder:")
-
-    static func image(bundleURL: URL?, dark: Bool) -> UIImage? {
-        guard let bundleURL,
-              let method = class_getClassMethod(UIImage.self, selector)
-        else { return nil }
-        typealias IconIMP = @convention(c) (AnyClass, Selector, NSURL, Int, Bool) -> Unmanaged<AnyObject>?
-        let imp = unsafeBitCast(method_getImplementation(method), to: IconIMP.self)
-        return imp(UIImage.self, selector, bundleURL as NSURL, dark ? 1 : 0, false)?
-            .takeUnretainedValue() as? UIImage
-    }
-}
-
-/// Calls LiveContainer's add-on bridge on LCAppModel:
-/// `runFromObjectiveCWithMultitask:containerFolderName:bundleIdOverride:urlStr:forceJIT:completionHandler:`
-///
-/// This goes through LCAppModel's real `runApp` path, keeping its existing
-/// window reuse, container selection, signing and JIT behavior.  It is only
-/// available on hosts that expose the add-on extension (LCAppManagement.swift).
-enum HostAppLauncher {
-    private static let selector = NSSelectorFromString(
-        "runFromObjectiveCWithMultitask:containerFolderName:bundleIdOverride:urlStr:forceJIT:completionHandler:")
-
-    static var isAvailable: Bool {
-        guard let cls = NSClassFromString("LCAppModel") else { return false }
-        return class_getInstanceMethod(cls, selector) != nil
-    }
-
-    static func launch(_ model: NSObject, containerFolderName: String? = nil,
-                       multitask: Bool? = nil, completion: @escaping (Error?) -> Void) {
-        guard model.responds(to: selector) else {
-            completion(NSError(domain: "LCDock", code: 1,
-                               userInfo: [NSLocalizedDescriptionKey:
-                                  L10n.text("当前 LiveContainer 版本不支持此启动方式。",
-                                            "This LiveContainer build cannot launch apps this way.")]))
-            return
-        }
-        typealias CompletionBlock = @convention(block) (NSError?) -> Void
-        typealias LaunchIMP = @convention(c) (AnyObject, Selector, NSNumber?,
-                                              NSString?, NSString?, NSString?, NSNumber?,
-                                              CompletionBlock) -> Void
-        let imp = unsafeBitCast(method_getImplementation(class_getInstanceMethod(type(of: model), selector)!),
-                                to: LaunchIMP.self)
-        let block: CompletionBlock = { error in
-            DispatchQueue.main.async { completion(error) }
-        }
-        imp(model, selector, multitask.map(NSNumber.init(value:)),
-            containerFolderName as NSString?, nil, nil, nil, block)
     }
 }

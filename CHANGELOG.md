@@ -20,6 +20,13 @@ follow Semantic Versioning.
   system appearance.
 - The plugin stays inert in LiveContainer's native-window multitask mode.
 - DockInfo's version is generated from `MARKETING_VERSION` during the build.
+- Host add-on API calls are centralized in `HostIntegration`; the drawer's
+  numeric state (`DockDrawerState`), pure layout math (`DockGeometry`) and
+  context-menu structure (`DockMenuBuilder`) are separated from
+  `DockCoordinator`. `handleWindow` is now named `overlayWindow`.
+- Running-app lookup uses one container/bundle-ID resolver; display-name
+  matching was removed. `minimizeAllWindowsWithExcept:` is a required host
+  selector.
 
 ### Removed
 

@@ -38,9 +38,8 @@ final class RunningWindow: NSObject {
            !bundleID.isEmpty {
             bundleIdentifier = bundleID
         }
-        if let installed = AppCatalog.shared.app(dataUUID: appUUID)
-            ?? bundleIdentifier.flatMap({ AppCatalog.shared.app(bundleIdentifier: $0) })
-            ?? AppCatalog.shared.app(displayName: name, dataUUID: nil) {
+        if let installed = AppCatalog.shared.app(forContainer: appUUID,
+                                                    bundleIdentifier: bundleIdentifier) {
             relativeBundlePath = installed.relativeBundlePath
             bundleIdentifier = installed.bundleIdentifier
             isShared = installed.isShared

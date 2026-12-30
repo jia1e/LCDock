@@ -36,10 +36,4 @@ struct DockEntry {
     var isShared: Bool {
         installed?.isShared ?? pin?.isShared ?? false
     }
-
-    var bundleIdentifier: String? {
-        if let value = installed?.bundleIdentifier, !value.isEmpty { return value }
-        if let value = running?.bundleIdentifier, !value.isEmpty { return value }
-        return nil
-    }
 }

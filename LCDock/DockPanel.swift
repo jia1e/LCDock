@@ -134,8 +134,8 @@ final class DockPanelController: UIViewController, UIScrollViewDelegate {
             subview.removeFromSuperview()
         }
 
-        let home = DockHomeButtonView(lightIcon: AppCatalog.hostIcons.light,
-                                      darkIcon: AppCatalog.hostIcons.dark,
+        let home = DockHomeButtonView(lightIcon: HostIntegration.hostIcons.light,
+                                      darkIcon: HostIntegration.hostIcons.dark,
                                       iconSize: iconSize)
         home.onActivate = { [weak self] in self?.onHome?() }
         stack.addArrangedSubview(home)
