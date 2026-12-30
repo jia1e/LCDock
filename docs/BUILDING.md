@@ -78,8 +78,8 @@ shasum -a 256 dist/LCDock.dylib > dist/SHA256SUMS
 4. 创建带注释的 tag 并推送：
 
    ```sh
-   git tag -a v0.1.0 -m "LCDock v0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.1.1 -m "LCDock v0.1.1"
+   git push origin v0.1.1
    ```
 
 5. 等待 Release workflow 完成，在 GitHub Releases 检查附件：

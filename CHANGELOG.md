@@ -5,6 +5,8 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-30
+
 ### Changed
 
 - App discovery now uses LiveContainer's `LCUITweakHelper.apps()` /
