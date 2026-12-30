@@ -12,11 +12,19 @@ final class DockCoordinator: NSObject {
 
     private var started = false
     private var hooksInstalled = false
-    private var managerClass: AnyClass?
     private var manager: NSObject?
     private var timer: Timer?
 
-    private var handleWindow: UIWindow?
+    private lazy var menuBuilder = DockMenuBuilder(
+        toggleFullscreen: { [weak self] entry in self?.fullscreen(entry) },
+        showWindow: { [weak self] entry in self?.showWindow(entry) },
+        hideWindow: { [weak self] entry in self?.hideWindow(entry) },
+        togglePin: { [weak self] entry in self?.togglePin(entry) },
+        openDataFolder: { [weak self] entry in self?.openDataFolder(entry) },
+        quitWindow: { [weak self] entry in self?.quitWindow(entry) },
+        dismiss: { [weak self] in self?.hidePanel(animated: true) })
+
+    private var overlayWindow: UIWindow?
     private var handleController: DockHandleController?
     private var panelController: DockPanelController?
     private var panelHostController: DockPanelHostController?
@@ -25,21 +33,16 @@ final class DockCoordinator: NSObject {
     private var hideWork: DispatchWorkItem?
     private var menuHoldCount = 0
 
-    // The drawer is a continuous, finger-tracked surface. progress 0 is
-    // fully collapsed at the edge; 1 is fully open. elastic is the extra
-    // inward overshoot (after progress reaches 1) after rubber-banding.
-    private var drawerProgress: CGFloat = 0
-    private var drawerElastic: CGFloat = 0
-    private var drawerPanActive = false
-    private var drawerPanStartProgress: CGFloat = 0
-    private var isDrawerAnimating = false
+    // The drawer is a continuous, finger-tracked surface.  Its numeric
+    // progress/rubber-band state and release transitions live in the pure
+    // DockDrawerState value type; this controller owns the views and timers.
+    private var drawer = DockDrawerState()
 
     private var dragGrabOffset: CGPoint?
     private var dragStartSide: DockSide?
     private var dragStartRatio: Double?
 
     private var panelContentSize = CGSize.zero
-    private var panelSeparator = false
 
     private override init() { super.init() }
 
@@ -59,8 +62,20 @@ final class DockCoordinator: NSObject {
             NSLog("[LCDock] incompatible LiveContainer build (classes missing)")
             return
         }
+        guard HostIntegration.isVirtualMultitaskMode else {
+            NSLog("[LCDock] native window multitask mode; plugin disabled")
+            return
+        }
+        guard HostIntegration.isSupported else {
+            NSLog("[LCDock] incompatible LiveContainer build (app-list API missing)")
+            return
+        }
         started = true
-        registerSettingsPage()
+        HostIntegration.registerSettingsPage {
+            let host = UIHostingController(rootView: DockSettingsView())
+            host.title = "LCDock"
+            return host
+        }
 
         let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
@@ -72,6 +87,9 @@ final class DockCoordinator: NSObject {
         NotificationCenter.default.addObserver(
             self, selector: #selector(appWillResignActive),
             name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appCatalogDidChange),
+            name: .lcdockAppCatalogDidChange, object: nil)
         NSLog("[LCDock] started")
     }
 
@@ -81,6 +99,11 @@ final class DockCoordinator: NSObject {
 
     @objc private func appWillResignActive() {
         if panelIsOpen { hidePanel(animated: false) }
+    }
+
+    @objc private func appCatalogDidChange() {
+        registry.refreshMetadata()
+        refresh()
     }
 
     private static var isHostProcess: Bool {
@@ -94,21 +117,6 @@ final class DockCoordinator: NSObject {
         return true
     }
 
-    private func registerSettingsPage() {
-        guard let cls = NSClassFromString("LCUITweakHelper") else { return }
-        let sel = NSSelectorFromString("registerSettingsPage:")
-        guard let method = class_getClassMethod(cls, sel) else { return }
-        typealias Builder = @convention(block) () -> UIViewController
-        typealias IMP = @convention(c) (AnyClass, Selector, Builder) -> Void
-        let builder: Builder = {
-            let host = UIHostingController(rootView: DockSettingsView())
-            host.title = "LCDock"
-            return host
-        }
-        let imp = unsafeBitCast(method_getImplementation(method), to: IMP.self)
-        imp(cls, sel, builder)
-    }
-
     private func tick() {
         guard started else { return }
         guard let scene = activeScene() else { return }
@@ -120,14 +128,14 @@ final class DockCoordinator: NSObject {
         guard let manager else { return }
 
         WindowChrome.collapseNativeDock(manager)
-        if handleWindow == nil { setupOverlays(in: scene) }
+        if overlayWindow == nil { setupOverlays(in: scene) }
         registry.pruneDeadViews()
 
         // Geometry is driven directly by the active gesture / animation.
         // A timer tick must not snap the handle or panel mid-flight.
-        if isDrawerAnimating || drawerPanActive { return }
+        if drawer.isAnimating || drawer.isPanning { return }
 
-        if let window = handleWindow, window.frame != scene.coordinateSpace.bounds {
+        if let window = overlayWindow, window.frame != scene.coordinateSpace.bounds {
             window.frame = scene.coordinateSpace.bounds
         }
 
@@ -136,7 +144,7 @@ final class DockCoordinator: NSObject {
                 hidePanel(animated: false)
             } else {
                 positionPanelWindow(in: scene)
-                updateHandleWindowFrame(in: scene)
+                updateHandleFrame(in: scene)
             }
         } else {
             updateHandleVisibility(using: makeEntries().entries, scene: scene)
@@ -156,7 +164,8 @@ final class DockCoordinator: NSObject {
 
         let requiredManagerInstance = ["addRunningApp:appUUID:view:",
                                        "removeRunningApp:", "isCollapsed",
-                                       "notifyDockCollapseChanged"]
+                                       "notifyDockCollapseChanged",
+                                       "minimizeAllWindowsWithExcept:"]
         let requiredDecorated = ["updateVerticalConstraints", "isMaximized",
                                  "navigationBar", "appSceneVC", "maximizeWindow",
                                  "minimizeWindow", "closeWindow"]
@@ -201,7 +210,6 @@ final class DockCoordinator: NSObject {
             return false
         }
         manager = object
-        managerClass = dockClass
 
         AppCatalog.shared.reload()
         registry.refreshMetadata()
@@ -244,74 +252,32 @@ final class DockCoordinator: NSObject {
     private func hostWindow(in scene: UIWindowScene) -> UIWindow? {
         // Use a normal-level host window rather than whatever system
         // window happens to be key (e.g. while a context menu is open).
-        if let key = scene.keyWindow, key !== handleWindow,
+        if let key = scene.keyWindow, key !== overlayWindow,
            key.windowLevel == .normal {
             return key
         }
         return scene.windows.first(where: {
-            $0 !== handleWindow && $0.windowLevel == .normal
-        }) ?? scene.windows.first(where: { $0 !== handleWindow })
+            $0 !== overlayWindow && $0.windowLevel == .normal
+        }) ?? scene.windows.first(where: { $0 !== overlayWindow })
             ?? scene.windows.first
     }
 
-    private func geometry(in scene: UIWindowScene) -> (bounds: CGRect, safe: UIEdgeInsets) {
-        let bounds = scene.coordinateSpace.bounds
-        let safe = hostWindow(in: scene)?.safeAreaInsets ?? .zero
-        return (bounds, safe)
+    private func geometry(in scene: UIWindowScene) -> DockGeometry {
+        DockGeometry(bounds: scene.coordinateSpace.bounds,
+                     safe: hostWindow(in: scene)?.safeAreaInsets ?? .zero)
     }
 
-    private func handleWindowFrame(side: DockSide, ratio: Double,
-                                   scene: UIWindowScene,
-                                   progress: CGFloat = 0,
-                                   elastic: CGFloat = 0) -> CGRect {
-        let g = geometry(in: scene)
-        let size = DockHandleMetrics.windowSize
-        let verticalInset = DockHandleMetrics.verticalInset
-        let minCenterY = g.safe.top + verticalInset + size.height / 2
-        let maxCenterY = max(minCenterY, g.bounds.height - g.safe.bottom - verticalInset - size.height / 2)
-        let centerY = minCenterY + CGFloat(min(1, max(0, ratio))) * (maxCenterY - minCenterY)
-        // Safe-area insets follow the interface orientation (Dynamic
-        // Island side), and the handle keeps its own small gap from that
-        // edge instead of sitting flush against it.
-        // The window includes the edge gap inside its touch area (the
-        // visible capsule is drawn edgeGap points inside it).
-        let leftBase = g.bounds.minX + g.safe.left
-        let rightBase = g.bounds.maxX - g.safe.right - size.width
-        let baseX = side == .left ? leftBase : rightBase
-        let travel = max(0, progress) * (panelContentSize.width + DockHandleMetrics.edgeGap)
-            + max(0, elastic)
-        let x = side == .left ? baseX + travel : baseX - travel
-        return CGRect(x: x, y: centerY - size.height / 2,
-                      width: size.width, height: size.height)
-    }
-
-    private func ratio(forCenterY centerY: CGFloat, scene: UIWindowScene) -> Double {
-        let g = geometry(in: scene)
-        let size = DockHandleMetrics.windowSize
-        let verticalInset = DockHandleMetrics.verticalInset
-        let minCenterY = g.safe.top + verticalInset + size.height / 2
-        let maxCenterY = max(minCenterY, g.bounds.height - g.safe.bottom - verticalInset - size.height / 2)
-        guard maxCenterY > minCenterY else { return 0.5 }
-        return Double(min(1, max(0, (centerY - minCenterY) / (maxCenterY - minCenterY))))
-    }
-
-    private func clampedHandleOrigin(_ origin: CGPoint, scene: UIWindowScene) -> CGPoint {
-        let g = geometry(in: scene)
-        let size = DockHandleMetrics.windowSize
-        let inset = DockHandleMetrics.verticalInset
-        let minCenterY = g.safe.top + inset + size.height / 2
-        let maxCenterY = max(minCenterY, g.bounds.height - g.safe.bottom - inset - size.height / 2)
-        let centerY = min(max(minCenterY, origin.y + size.height / 2), maxCenterY)
-        let leftInset = g.bounds.minX + g.safe.left
-        let rightInset = g.bounds.maxX - g.safe.right
-        let x = min(max(origin.x, leftInset), max(leftInset, rightInset - size.width))
-        return CGPoint(x: x, y: centerY - size.height / 2)
+    private func handleFrame(side: DockSide, ratio: Double, scene: UIWindowScene,
+                             progress: CGFloat = 0, elastic: CGFloat = 0) -> CGRect {
+        geometry(in: scene).handleFrame(side: side, ratio: ratio,
+                                        progress: progress, elastic: elastic,
+                                        panelWidth: panelContentSize.width)
     }
 
     // MARK: - Overlay windows
 
     private func setupOverlays(in scene: UIWindowScene) {
-        guard handleWindow == nil else { return }
+        guard overlayWindow == nil else { return }
 
         let handle = DockHandleController()
         let panel = DockPanelController()
@@ -328,7 +294,7 @@ final class DockCoordinator: NSObject {
         window.isHidden = true
         window.rootViewController = root
 
-        handleWindow = window
+        overlayWindow = window
         handleController = handle
         panelController = panel
         panelHostController = host
@@ -356,7 +322,7 @@ final class DockCoordinator: NSObject {
         panel.onActivate = { [weak self] entry in self?.activate(entry) }
         panel.onHome = { [weak self] in self?.hideAllWindowsAndReturnHome() }
         panel.menuBuilder = { [weak self] entry in
-            self?.menu(for: entry) ?? UIMenu(children: [])
+            self?.menuBuilder.menu(for: entry) ?? UIMenu(children: [])
         }
         panel.onInteraction = { [weak self] in self?.noteInteraction() }
         panel.onMenuOpen = { [weak self] in self?.menuDidOpen() }
@@ -367,18 +333,36 @@ final class DockCoordinator: NSObject {
     // MARK: - Entries
 
     private func matchingRunning(for pin: PinnedApp) -> RunningWindow? {
-        if !pin.relativeBundlePath.isEmpty,
-           let entry = registry.entry(relativeBundlePath: pin.relativeBundlePath) {
-            return entry
+        let installed = AppCatalog.shared.app(matching: pin)
+        if let running = registry.windows.first(where: {
+            $0.relativeBundlePath == pin.relativeBundlePath && $0.isShared == installed?.isShared
+        }) {
+            return running
         }
-        if let container = pin.container,
-           let entry = registry.entry(appUUID: container) {
-            return entry
+        if let running = registry.windows.first(where: {
+            $0.relativeBundlePath == pin.relativeBundlePath
+        }) {
+            return running
         }
-        if !pin.bundleIdentifier.isEmpty {
-            return registry.windows.first { $0.bundleIdentifier == pin.bundleIdentifier }
+        if let installed {
+            if let running = registry.windows.first(where: {
+                installed.containerUUIDs.contains($0.appUUID)
+            }) {
+                return running
+            }
+            if !installed.bundleIdentifier.isEmpty,
+               let running = registry.windows.first(where: {
+                   $0.bundleIdentifier == installed.bundleIdentifier
+               }) {
+                return running
+            }
         }
         return nil
+    }
+
+    private func installedApp(for running: RunningWindow) -> InstalledApp? {
+        AppCatalog.shared.app(forContainer: running.appUUID,
+                              bundleIdentifier: running.bundleIdentifier)
     }
 
     private func makeEntries() -> (entries: [DockEntry], pinnedCount: Int) {
@@ -388,78 +372,75 @@ final class DockCoordinator: NSObject {
         for pin in prefs.pinned {
             let running = matchingRunning(for: pin)
             if let running { used.insert(running.appUUID) }
-            let installed = AppCatalog.shared.app(relativeBundlePath: pin.relativeBundlePath)
-            let icon = installed?.icon
-                ?? running.flatMap { AppCatalog.shared.app(dataUUID: $0.appUUID)?.icon }
-            let title = installed?.displayName.isEmpty == false ? installed!.displayName : pin.displayName
+            let installed = AppCatalog.shared.app(matching: pin)
+                ?? running.flatMap { installedApp(for: $0) }
             entries.append(DockEntry(id: "pin:" + pin.id,
                                      pin: pin,
                                      running: running,
                                      installed: installed,
-                                     title: title,
-                                     icon: icon))
+                                     title: installed?.displayName ?? running?.name ?? pin.fallbackTitle,
+                                     icon: installed?.lightIcon,
+                                     darkIcon: installed?.darkIcon))
         }
 
         let pinnedCount = entries.count
         for running in registry.windows where !used.contains(running.appUUID) {
-            let installed = AppCatalog.shared.app(relativeBundlePath: running.relativeBundlePath ?? "")
-                ?? AppCatalog.shared.app(dataUUID: running.appUUID)
-                ?? running.bundleIdentifier.flatMap { AppCatalog.shared.app(bundleIdentifier: $0) }
-                ?? AppCatalog.shared.app(displayName: running.name, dataUUID: nil)
+            let installed = installedApp(for: running)
             entries.append(DockEntry(id: "run:" + running.appUUID,
                                      pin: nil,
                                      running: running,
                                      installed: installed,
                                      title: installed?.displayName ?? running.name,
-                                     icon: installed?.icon))
+                                     icon: installed?.lightIcon,
+                                     darkIcon: installed?.darkIcon))
         }
         return (entries, pinnedCount)
     }
 
     private func updateHandleVisibility(using entries: [DockEntry], scene: UIWindowScene) {
-        guard let handleWindow, let controller = handleController else { return }
+        guard let overlayWindow, let controller = handleController else { return }
         guard dragGrabOffset == nil else { return }
         let shouldShow = prefs.enabled && !entries.isEmpty
         if shouldShow {
             if controller.side != prefs.side { controller.side = prefs.side }
-            let frame = handleWindowFrame(side: prefs.side,
-                                           ratio: prefs.handleYRatio,
-                                           scene: scene,
-                                           progress: drawerProgress,
-                                           elastic: drawerElastic)
+            let frame = handleFrame(side: prefs.side,
+                                   ratio: prefs.handleYRatio,
+                                   scene: scene,
+                                   progress: drawer.progress,
+                                   elastic: drawer.elastic)
             if controller.view.frame != frame { controller.view.frame = frame }
-            if handleWindow.isHidden {
+            if overlayWindow.isHidden {
                 controller.prepareForDisplay()
-                handleWindow.alpha = 1
-                handleWindow.isHidden = false
+                overlayWindow.alpha = 1
+                overlayWindow.isHidden = false
             }
-        } else if !handleWindow.isHidden {
-            handleWindow.isHidden = true
+        } else if !overlayWindow.isHidden {
+            overlayWindow.isHidden = true
         }
     }
 
     /// Move the handle while it is visible as part of the open drawer.
     /// Its x is a function of drawer progress; its y is the saved ratio.
-    private func updateHandleWindowFrame(in scene: UIWindowScene) {
-        guard let handleWindow, let controller = handleController else { return }
+    private func updateHandleFrame(in scene: UIWindowScene) {
+        guard let overlayWindow, let controller = handleController else { return }
         if controller.side != prefs.side { controller.side = prefs.side }
-        let frame = handleWindowFrame(side: prefs.side,
-                                      ratio: prefs.handleYRatio,
-                                      scene: scene,
-                                      progress: drawerProgress,
-                                      elastic: drawerElastic)
+        let frame = handleFrame(side: prefs.side,
+                              ratio: prefs.handleYRatio,
+                              scene: scene,
+                              progress: drawer.progress,
+                              elastic: drawer.elastic)
         if controller.view.frame != frame { controller.view.frame = frame }
-        if handleWindow.isHidden {
+        if overlayWindow.isHidden {
             controller.prepareForDisplay()
-            handleWindow.alpha = 1
-            handleWindow.isHidden = false
+            overlayWindow.alpha = 1
+            overlayWindow.isHidden = false
         }
     }
 
     // MARK: - Handle gestures
 
     private func handleDragBegan(at point: CGPoint) {
-        guard !panelIsOpen, !drawerPanActive, !isDrawerAnimating, drawerProgress == 0
+        guard !panelIsOpen, !drawer.isPanning, !drawer.isAnimating, drawer.progress == 0
         else { return }
         guard let controller = handleController, activeScene() != nil else { return }
         // `point` is in overlay-window coordinates.  Store the finger's
@@ -478,7 +459,7 @@ final class DockCoordinator: NSObject {
               let scene = activeScene() else { return }
         // `point` is now expressed in the overlay window's coordinates.
         let origin = CGPoint(x: point.x - grab.x, y: point.y - grab.y)
-        controller.view.frame.origin = clampedHandleOrigin(origin, scene: scene)
+        controller.view.frame.origin = geometry(in: scene).clampedHandleOrigin(origin)
     }
 
     private func handleDragEnded(at point: CGPoint) {
@@ -489,13 +470,13 @@ final class DockCoordinator: NSObject {
         }
         let g = geometry(in: scene)
         let newSide: DockSide = controller.view.frame.midX < g.bounds.midX ? .left : .right
-        let newRatio = ratio(forCenterY: controller.view.frame.midY, scene: scene)
+        let newRatio = g.handleRatio(forCenterY: controller.view.frame.midY)
         prefs.side = newSide
         prefs.handleYRatio = newRatio
         handleController?.side = newSide
         dragGrabOffset = nil
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        animateHandle(to: handleWindowFrame(side: newSide, ratio: newRatio, scene: scene))
+        animateHandle(to: handleFrame(side: newSide, ratio: newRatio, scene: scene))
         if dragStartSide != newSide {
             UISelectionFeedbackGenerator().selectionChanged()
         }
@@ -512,7 +493,7 @@ final class DockCoordinator: NSObject {
             prefs.side = side
             prefs.handleYRatio = ratio
             handleController?.side = side
-            animateHandle(to: handleWindowFrame(side: side, ratio: ratio, scene: scene))
+            animateHandle(to: handleFrame(side: side, ratio: ratio, scene: scene))
         }
     }
 
@@ -527,7 +508,7 @@ final class DockCoordinator: NSObject {
     // MARK: - Open / close panel
 
     private func noteInteraction() {
-        guard panelIsOpen, !isDrawerAnimating, !drawerPanActive else { return }
+        guard panelIsOpen, !drawer.isAnimating, !drawer.isPanning else { return }
         scheduleAutoHide()
     }
 
@@ -548,10 +529,10 @@ final class DockCoordinator: NSObject {
     private func scheduleAutoHide() {
         hideWork?.cancel()
         hideWork = nil
-        guard panelIsOpen, !isDrawerAnimating, !drawerPanActive, menuHoldCount == 0 else { return }
+        guard panelIsOpen, !drawer.isAnimating, !drawer.isPanning, menuHoldCount == 0 else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.panelIsOpen, !self.isDrawerAnimating,
-                  !self.drawerPanActive, self.menuHoldCount == 0 else { return }
+            guard let self, self.panelIsOpen, !self.drawer.isAnimating,
+                  !self.drawer.isPanning, self.menuHoldCount == 0 else { return }
             self.hidePanel(animated: true)
         }
         hideWork = work
@@ -564,7 +545,7 @@ final class DockCoordinator: NSObject {
     private func toggleDockFromHandle() {
         guard started else { return }
         if panelIsOpen {
-            guard !isDrawerAnimating, !drawerPanActive else { return }
+            guard !drawer.isAnimating, !drawer.isPanning else { return }
             hidePanel(animated: true)
         } else {
             openDock()
@@ -572,8 +553,8 @@ final class DockCoordinator: NSObject {
     }
 
     private func openDock() {
-        guard started, !panelIsOpen, !drawerPanActive, !isDrawerAnimating,
-              drawerProgress == 0, activeScene() != nil else { return }
+        guard started, !panelIsOpen, !drawer.isPanning, !drawer.isAnimating,
+              drawer.progress == 0, activeScene() != nil else { return }
         guard preparePanelForPresentation() else { return }
         animateDrawer(to: 1)
     }
@@ -584,7 +565,7 @@ final class DockCoordinator: NSObject {
     @discardableResult
     private func preparePanelForPresentation() -> Bool {
         guard let scene = activeScene(),
-              let panelHostController, let panelController, handleWindow != nil else { return false }
+              let panelHostController, let panelController, overlayWindow != nil else { return false }
         if panelIsOpen { return true }
         let state = makeEntries()
         guard !state.entries.isEmpty else { return false }
@@ -593,7 +574,6 @@ final class DockCoordinator: NSObject {
         hideWork = nil
         menuHoldCount = 0
         panelIsOpen = true
-        panelSeparator = hasSeparator
         panelContentSize = DockPanelController.preferredSize(
             entryCount: state.entries.count,
             hasSeparator: hasSeparator,
@@ -604,50 +584,31 @@ final class DockCoordinator: NSObject {
         panelController.view.alpha = 1
         panelController.view.transform = .identity
         panelHostController.view.isHidden = false
-        drawerProgress = 0
-        drawerElastic = 0
+        drawer.resetPosition()
         positionPanelWindow(in: scene)
-        updateHandleWindowFrame(in: scene)
+        updateHandleFrame(in: scene)
         return true
     }
 
     private func positionPanelWindow(in scene: UIWindowScene) {
         guard let panelHostController else { return }
-        let g = geometry(in: scene)
-        let width = panelContentSize.width
-        let height = min(panelContentSize.height,
-                         max(120, g.bounds.height * CGFloat(prefs.clampedMaxHeightRatio)))
-        let handleCenter = handleController?.view.frame.midY
-            ?? g.bounds.height / 2
-        var y = handleCenter - height / 2
-        y = min(max(y, g.safe.top + 6),
-                max(g.safe.top + 6, g.bounds.height - g.safe.bottom - height - 6))
-        // Respect the orientation's real safe-area on the Dynamic
-        // Island side; the opposite side sits flush with the screen edge.
-        let x: CGFloat
-        let travel = drawerProgress * (width + DockHandleMetrics.edgeGap)
-        if prefs.side == .left {
-            x = g.bounds.minX + g.safe.left - width
-                + travel + drawerElastic
-        } else {
-            x = g.bounds.maxX - g.safe.right - travel - drawerElastic
-        }
-        panelHostController.setPanelFrame(CGRect(x: x, y: y, width: width, height: height))
+        let frame = geometry(in: scene).panelFrame(
+            side: prefs.side,
+            progress: drawer.progress,
+            elastic: drawer.elastic,
+            width: panelContentSize.width,
+            contentHeight: panelContentSize.height,
+            maxHeightRatio: prefs.clampedMaxHeightRatio,
+            handleCenterY: handleController?.view.frame.midY)
+        panelHostController.setPanelFrame(frame)
     }
 
     // MARK: - Finger-tracked drawer
 
-    private func rubberBandOffset(_ distance: CGFloat) -> CGFloat {
-        let d = max(0, distance)
-        // Resistance grows as the finger goes farther past the fully
-        // open edge; 35pt is the asymptotic extra travel.
-        return 35 * (1 - 1 / (1 + d / 75))
-    }
-
     /// Called when a pan that started in the handle area begins.  The
     /// initial translation happened before UIPan entered .began.
     private func handleDrawerPanBegan(initialInward: CGFloat) {
-        guard !isDrawerAnimating else { return }
+        guard !drawer.isAnimating else { return }
         if !panelIsOpen {
             // Start following the finger immediately.  If the initial
             // translation is outward it simply remains at progress 0;
@@ -656,70 +617,50 @@ final class DockCoordinator: NSObject {
         }
         hideWork?.cancel()
         hideWork = nil
-        drawerPanActive = true
-        drawerPanStartProgress = drawerProgress
+        drawer.beginPan()
         updateDrawerPan(totalInward: initialInward)
     }
 
     private func handleDrawerPanChanged(totalInward: CGFloat) {
-        guard drawerPanActive else { return }
+        guard drawer.isPanning else { return }
         updateDrawerPan(totalInward: totalInward)
     }
 
     private func updateDrawerPan(totalInward: CGFloat) {
         let travel = max(1, panelContentSize.width + DockHandleMetrics.edgeGap)
-        let raw = drawerPanStartProgress + totalInward / travel
-        if raw <= 0 {
-            drawerProgress = 0
-            drawerElastic = 0
-        } else if raw <= 1 {
-            drawerProgress = raw
-            drawerElastic = 0
-        } else {
-            drawerProgress = 1
-            drawerElastic = rubberBandOffset((raw - 1) * travel)
-        }
+        drawer.updatePan(totalInward: totalInward, travel: travel)
         if let scene = activeScene() {
             positionPanelWindow(in: scene)
-            updateHandleWindowFrame(in: scene)
+            updateHandleFrame(in: scene)
         }
     }
 
     private func handleDrawerPanEnded(inwardVelocity: CGFloat) {
-        guard drawerPanActive else { return }
-        drawerPanActive = false
-        let progress = drawerProgress
-        var target: CGFloat = progress >= 0.5 ? 1 : 0
-        if drawerElastic > 0.5 || (inwardVelocity > 350 && progress > 0.15) {
-            target = 1
-        } else if inwardVelocity < -350 && progress < 0.85 {
-            target = 0
-        }
+        guard drawer.isPanning else { return }
+        let target = drawer.targetAfterRelease(inwardVelocity: inwardVelocity)
+        drawer.endPan()
         animateDrawer(to: target, spring: true)
     }
 
     private func handleDrawerPanCancelled() {
-        guard drawerPanActive else { return }
-        drawerPanActive = false
-        animateDrawer(to: drawerProgress >= 0.5 ? 1 : 0, spring: true)
+        guard drawer.isPanning else { return }
+        let target: CGFloat = drawer.progress >= 0.5 ? 1 : 0
+        drawer.endPan()
+        animateDrawer(to: target, spring: true)
     }
 
     private func animateDrawer(to target: CGFloat, spring: Bool = false) {
         guard let scene = activeScene() else { return }
-        isDrawerAnimating = true
-        drawerProgress = target
-        drawerElastic = 0
+        drawer.beginAnimation(to: target)
         let geometry = {
             self.positionPanelWindow(in: scene)
-            self.updateHandleWindowFrame(in: scene)
+            self.updateHandleFrame(in: scene)
         }
         let completion: (Bool) -> Void = { [weak self] _ in
             guard let self else { return }
-            self.isDrawerAnimating = false
+            self.drawer.finishAnimation(at: target)
             if target <= 0.0001 {
                 self.panelIsOpen = false
-                self.drawerProgress = 0
-                self.drawerElastic = 0
                 self.panelHostController?.view.isHidden = true
                 self.refreshHandleAfterClose()
             } else {
@@ -743,19 +684,18 @@ final class DockCoordinator: NSObject {
     }
 
     private func hidePanel(animated: Bool) {
-        guard panelIsOpen, !isDrawerAnimating, !drawerPanActive else { return }
+        guard panelIsOpen, !drawer.isAnimating, !drawer.isPanning else { return }
         menuHoldCount = 0
         hideWork?.cancel()
         hideWork = nil
         if animated {
             animateDrawer(to: 0)
         } else {
-            drawerProgress = 0
-            drawerElastic = 0
+            drawer.resetPosition()
             panelIsOpen = false
             if let scene = activeScene() {
                 positionPanelWindow(in: scene)
-                updateHandleWindowFrame(in: scene)
+                updateHandleFrame(in: scene)
             }
             panelHostController?.view.isHidden = true
             refreshHandleAfterClose()
@@ -772,10 +712,11 @@ final class DockCoordinator: NSObject {
     private func hideAllWindowsAndReturnHome() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         hidePanel(animated: true)
-        for window in registry.windows {
-            guard let view = window.view, let controller = window.controller else { continue }
-            view.layer.removeAllAnimations()
-            perform(controller, "minimizeWindow")
+
+        // minimizeAllWindowsWithExcept: is a required bootstrap selector, so
+        // the host's own minimize-all animation is always available here.
+        if let manager {
+            HostIntegration.minimizeAllWindows(manager: manager)
         }
         registry.notifyChanged()
     }
@@ -790,7 +731,7 @@ final class DockCoordinator: NSObject {
         guard started else { return }
         // Never re-layout the drawer while a finger or our own transition
         // currently owns its geometry.
-        if isDrawerAnimating || drawerPanActive { return }
+        if drawer.isAnimating || drawer.isPanning { return }
         let state = makeEntries()
         if panelIsOpen, let panelController {
             let hasSeparator = state.pinnedCount > 0 && state.pinnedCount < state.entries.count
@@ -798,13 +739,12 @@ final class DockCoordinator: NSObject {
                 entryCount: state.entries.count,
                 hasSeparator: hasSeparator,
                 iconSize: prefs.clampedIconSize)
-            panelSeparator = hasSeparator
             panelController.setEntries(state.entries,
                                        pinnedCount: state.pinnedCount,
                                        iconSize: prefs.clampedIconSize)
             if let scene = activeScene() {
                 positionPanelWindow(in: scene)
-                updateHandleWindowFrame(in: scene)
+                updateHandleFrame(in: scene)
             }
         } else if let scene = activeScene() {
             updateHandleVisibility(using: state.entries, scene: scene)
@@ -827,6 +767,26 @@ final class DockCoordinator: NSObject {
     }
 
     private func focus(_ running: RunningWindow) {
+        // bringMultitaskViewToFront(uuid:from:) is Swift-only (no @objc), and
+        // release builds don't export a callable symbol for it, so it cannot
+        // be reached with NSSelectorFromString/perform.  However, LCAppModel's
+        // add-on bridge runFromObjectiveC → runApp calls that private helper
+        // itself when a window for the container already exists.  Route focus
+        // through the host instead of duplicating its PiP/animation behavior.
+        if let app = installedApp(for: running) {
+            HostIntegration.launch(app.model,
+                                   containerFolderName: running.appUUID,
+                                   multitask: true) { [weak self, weak running] error in
+                if error != nil, let running { self?.focusLocally(running) }
+            }
+            return
+        }
+        focusLocally(running)
+    }
+
+    /// Last-resort focus when no host app model is available.  The normal path
+    /// above lets LiveContainer bring the window forward and handle PiP etc.
+    private func focusLocally(_ running: RunningWindow) {
         guard let view = running.view,
               let controller = running.controller else { return }
         view.layer.removeAllAnimations()
@@ -842,22 +802,17 @@ final class DockCoordinator: NSObject {
     }
 
     private func launchPinned(_ pin: PinnedApp, entry: DockEntry) {
-        guard let path = entry.relativeBundlePath, !path.isEmpty else {
-            showAlert(title: L10n.text("无法打开 App", "Cannot open app"),
-                      message: L10n.text("这个固定项缺少 App 路径，请在设置里移除后重新添加。",
-                                         "This pin has no app path. Remove and add it again."))
+        guard let app = entry.installed else {
+            showAlert(title: L10n.text("找不到这个 App", "App not found"),
+                      message: L10n.text("它可能已被卸载。请在设置里取消固定，再重新选择。",
+                                         "It may have been uninstalled. Unpin it in Settings and choose it again."))
             return
         }
-        var comps = URLComponents()
-        comps.scheme = "livecontainer"
-        comps.host = "livecontainer-launch"
-        var items = [URLQueryItem(name: "bundle-name", value: path)]
-        if let container = entry.container, !container.isEmpty {
-            items.append(URLQueryItem(name: "container-folder-name", value: container))
+        HostIntegration.launch(app.model, containerFolderName: entry.container) { [weak self] error in
+            guard let error else { return }
+            self?.showAlert(title: L10n.text("无法打开 App", "Cannot open app"),
+                            message: error.localizedDescription)
         }
-        comps.queryItems = items
-        guard let url = comps.url else { return }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
     private func togglePin(_ entry: DockEntry) {
@@ -866,10 +821,7 @@ final class DockCoordinator: NSObject {
         } else {
             guard let path = entry.relativeBundlePath, !path.isEmpty else { return }
             prefs.addPin(PinnedApp(relativeBundlePath: path,
-                                   displayName: entry.title,
-                                   bundleIdentifier: entry.bundleIdentifier ?? "",
-                                   isShared: entry.installed?.isShared ?? false,
-                                   container: entry.container))
+                                   isShared: entry.installed?.isShared ?? entry.isShared))
         }
         refresh()
     }
@@ -933,96 +885,12 @@ final class DockCoordinator: NSObject {
         WindowChrome.schedulePostTransitionRefresh(controller)
     }
 
-    // MARK: - Context menu
-
-    private func menu(for entry: DockEntry) -> UIMenu {
-        var sections: [UIMenuElement] = []
-        let running = entry.running
-        let hasWindowActions = running?.controller != nil
-
-        if let running, let controller = running.controller {
-            let maxed = Runtime.bool(controller, "isMaximized")
-            let hidden = running.isHidden
-            var windowActions: [UIMenuElement] = []
-
-            windowActions.append(UIAction(
-                title: maxed ? L10n.text("退出全屏", "Exit Fullscreen")
-                             : L10n.text("全屏", "Fullscreen"),
-                image: UIImage(systemName: maxed
-                                ? "arrow.down.right.and.arrow.up.left"
-                                : "arrow.up.left.and.arrow.down.right")) { [weak self] _ in
-                self?.fullscreen(entry)
-                self?.hidePanel(animated: true)
-            })
-
-            if hidden {
-                windowActions.append(UIAction(title: L10n.text("显示窗口", "Show Window"),
-                                             image: UIImage(systemName: "macwindow")) { [weak self] _ in
-                    self?.showWindow(entry)
-                    self?.hidePanel(animated: true)
-                })
-            } else {
-                windowActions.append(UIAction(title: L10n.text("隐藏窗口", "Hide Window"),
-                                             image: UIImage(systemName: "minus.circle")) { [weak self] _ in
-                    self?.hideWindow(entry)
-                    self?.hidePanel(animated: true)
-                })
-            }
-
-            sections.append(UIMenu(title: "", options: .displayInline,
-                                   children: windowActions))
-        }
-
-        var appActions: [UIMenuElement] = []
-        if entry.pin != nil {
-            appActions.append(UIAction(title: L10n.text("取消固定", "Unpin"),
-                                       image: UIImage(systemName: "pin.slash")) { [weak self] _ in
-                self?.togglePin(entry)
-                self?.hidePanel(animated: true)
-            })
-        } else if entry.relativeBundlePath?.isEmpty == false {
-            appActions.append(UIAction(title: L10n.text("固定", "Pin"),
-                                       image: UIImage(systemName: "pin")) { [weak self] _ in
-                self?.togglePin(entry)
-                self?.hidePanel(animated: true)
-            })
-        }
-
-        // Match the app-page menu: shared apps do not have a private
-        // data folder at LCPath.dataPath.
-        let hasContainer = entry.container?.isEmpty == false && !entry.isShared
-        appActions.append(UIAction(title: L10n.text("打开数据文件夹", "Open Data Folder"),
-                                   image: UIImage(systemName: "folder"),
-                                   attributes: hasContainer ? [] : .disabled) { [weak self] _ in
-            self?.openDataFolder(entry)
-            self?.hidePanel(animated: true)
-        })
-
-        if !appActions.isEmpty {
-            sections.append(UIMenu(title: "", options: .displayInline,
-                                   children: appActions))
-        }
-
-        if hasWindowActions {
-            sections.append(UIMenu(title: "", options: .displayInline, children: [
-                UIAction(title: L10n.text("退出", "Quit"),
-                         image: UIImage(systemName: "xmark.circle"),
-                         attributes: .destructive) { [weak self] _ in
-                    self?.quitWindow(entry)
-                    self?.hidePanel(animated: true)
-                }
-            ]))
-        }
-
-        return UIMenu(title: "", children: sections)
-    }
-
     // MARK: - Small helpers
 
     private func showAlert(title: String, message: String) {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
-              let host = scene.windows.first(where: { $0 !== handleWindow }),
+              let host = scene.windows.first(where: { $0 !== overlayWindow }),
               let root = host.rootViewController else { return }
         var top = root
         while let presented = top.presentedViewController { top = presented }

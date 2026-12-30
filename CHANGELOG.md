@@ -5,6 +5,34 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- App discovery now uses LiveContainer's `LCUITweakHelper.apps()` /
+  `hiddenApps()` models and its app-list change notification instead of
+  scanning application folders and parsing plists.
+- Pinned apps store only their identity; names, bundle IDs, containers and
+  icons are read live from the host's `LCAppModel` objects. Old v0.1.0 pin
+  JSON still decodes.
+- App launch and focus go through `LCAppModel.runFromObjectiveC`, reusing the
+  host's container selection, signing/JIT and window-focus behavior.
+- The Home action uses the host's `minimizeAllWindows`; app icons use the
+  host's borderless icon generator with light/dark variants and follow the
+  system appearance.
+- The plugin stays inert in LiveContainer's native-window multitask mode.
+- DockInfo's version is generated from `MARKETING_VERSION` during the build.
+- Host add-on API calls are centralized in `HostIntegration`; the drawer's
+  numeric state (`DockDrawerState`), pure layout math (`DockGeometry`) and
+  context-menu structure (`DockMenuBuilder`) are separated from
+  `DockCoordinator`. `handleWindow` is now named `overlayWindow`.
+- Running-app lookup uses one container/bundle-ID resolver; display-name
+  matching was removed. `minimizeAllWindowsWithExcept:` is a required host
+  selector.
+
+### Removed
+
+- Directory-scanning app catalog, persisted app metadata snapshots and dead
+  model/coordinator helpers.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

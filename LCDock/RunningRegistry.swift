@@ -7,6 +7,9 @@ final class RunningWindow: NSObject {
     weak var view: UIView?
     var relativeBundlePath: String?
     var bundleIdentifier: String?
+    /// Shared and private installs may share a relativeBundlePath; keep the
+    /// host model's flag so a pin can select the right running window.
+    var isShared: Bool?
 
     init(appUUID: String, name: String, view: UIView?) {
         self.appUUID = appUUID
@@ -28,11 +31,6 @@ final class RunningWindow: NSObject {
         return view.isHidden || view.alpha < 0.05
     }
 
-    var isMaximized: Bool {
-        guard let controller else { return false }
-        return Runtime.bool(controller, "isMaximized", default: false)
-    }
-
     func enrichMetadata() {
         guard let view else { return }
         let appScene = (controller?.value(forKey: "appSceneVC") as? NSObject)
@@ -40,16 +38,25 @@ final class RunningWindow: NSObject {
            !bundleID.isEmpty {
             bundleIdentifier = bundleID
         }
-        if let installed = AppCatalog.shared.app(dataUUID: appUUID)
-            ?? bundleIdentifier.flatMap({ AppCatalog.shared.app(bundleIdentifier: $0) })
-            ?? AppCatalog.shared.app(displayName: name, dataUUID: nil) {
+        if let installed = AppCatalog.shared.app(forContainer: appUUID,
+                                                    bundleIdentifier: bundleIdentifier) {
             relativeBundlePath = installed.relativeBundlePath
             bundleIdentifier = installed.bundleIdentifier
+            isShared = installed.isShared
         }
         _ = view
     }
 }
 
+/// Running-window state captured from the ObjC-visible
+/// addRunningApp/removeRunningApp callbacks.
+///
+/// LiveContainer's MultitaskDockManager already has an `apps` array, but it is
+/// a Swift-only @Published property without an Objective-C getter.  Release
+/// builds do not expose callable Swift symbols for it, and Swift's method
+/// dispatch is not accessible through NSSelectorFromString/perform.  Keeping
+/// this small registry is therefore intentional until the host itself offers
+/// an ObjC-visible accessor (which LCDock must not require).
 final class RunningRegistry: ObservableObject {
     static let shared = RunningRegistry()
 
@@ -94,13 +101,5 @@ final class RunningRegistry: ObservableObject {
 
     func entry(appUUID: String) -> RunningWindow? {
         windows.first { $0.appUUID == appUUID }
-    }
-
-    func entry(relativeBundlePath: String) -> RunningWindow? {
-        windows.first { $0.relativeBundlePath == relativeBundlePath }
-    }
-
-    func entry(controller: NSObject) -> RunningWindow? {
-        windows.first { $0.controller === controller }
     }
 }

@@ -14,6 +14,7 @@ struct DockAppListView: View {
     @ObservedObject private var prefs = DockPreferences.shared
     @ObservedObject private var catalog = AppCatalog.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     /// Keep the reorder handles visible, as in the CarPlay App editor.
     @State private var editMode: EditMode = .active
@@ -135,8 +136,9 @@ struct DockAppListView: View {
                          label: L10n.text("移除", "Remove")) {
                 withAnimation { prefs.removePin(pin) }
             }
-            appIcon(catalog.app(relativeBundlePath: pin.relativeBundlePath)?.icon)
-            Text(pin.displayName)
+            let app = catalog.app(matching: pin)
+            appIcon(app.flatMap(icon(for:)))
+            Text(app?.displayName ?? pin.fallbackTitle)
                 .lineLimit(1)
             Spacer(minLength: 4)
         }
@@ -149,13 +151,10 @@ struct DockAppListView: View {
                          label: L10n.text("添加", "Add")) {
                 withAnimation {
                     prefs.addPin(PinnedApp(relativeBundlePath: app.relativeBundlePath,
-                                           displayName: app.displayName,
-                                           bundleIdentifier: app.bundleIdentifier,
-                                           isShared: app.isShared,
-                                           container: app.dataUUID))
+                                           isShared: app.isShared))
                 }
             }
-            appIcon(app.icon)
+            appIcon(icon(for: app))
             Text(app.displayName)
                 .lineLimit(1)
         }
@@ -193,11 +192,16 @@ struct DockAppListView: View {
         }
     }
 
+    private func icon(for app: InstalledApp) -> UIImage? {
+        app.icon(for: UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light))
+    }
+
     // MARK: - Host app filtering
 
     private func isLiveContainerPin(_ pin: PinnedApp) -> Bool {
-        isHostApp(bundleIdentifier: pin.bundleIdentifier,
-                  relativeBundlePath: pin.relativeBundlePath)
+        let installed = catalog.app(matching: pin)
+        return isHostApp(bundleIdentifier: installed?.bundleIdentifier ?? "",
+                         relativeBundlePath: pin.relativeBundlePath)
     }
 
     private func isLiveContainerApp(_ app: InstalledApp) -> Bool {

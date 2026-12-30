@@ -19,20 +19,24 @@ selector 的地方，均属于未公开的内部实现：
 | --- | --- |
 | `Bootstrap.m` | `__attribute__((constructor))`，进程加载时调用 `LCDockStart` |
 | `Entry.swift` | 把启动切换到主队列后交给 `DockCoordinator` |
-| `DockCoordinator.swift` | 生命周期、窗口 overlay、抽屉手势状态机、菜单动作和设置注册 |
+| `DockCoordinator.swift` | 生命周期、窗口 overlay、手势/布局调度和窗口动作 |
+| `DockGeometry.swift` | Handle 与面板的纯几何计算（安全区、比例、橡皮筋） |
+| `DockDrawerState.swift` | 抽屉的纯数值状态与开/合阈值 |
+| `DockMenuBuilder.swift` | Dock 图标长按菜单的结构与文案 |
+| `HostIntegration.swift` | 宿主 Add-on API 的类型化动态调用入口 |
 | `DockHandle.swift` | 边缘 Handle 的视图、点击和拖拽手势 |
 | `DockPanel.swift` | Dock 面板、Home 项、App 项、运行中 badge，以及全屏宿主控制器 |
 | `DockOverlayHost.swift` | 单窗口的根控制器：把 Handle 和面板放进同一视图层级 |
 | `DockOverlayWindow.swift` | 不抢 key window 的 overlay `UIWindow` 和触摸穿透 |
 | `WindowChrome.swift` | LiveContainer 多任务窗口的 runtime hook 和 chrome 调整 |
 | `RunningRegistry.swift` | 内存中的运行窗口表和状态查询 |
-| `AppCatalog.swift` | 私有/共享 Applications 目录扫描和图标加载 |
-| `Preferences.swift` | 偏好设置、`PinnedApp` 模型和 UserDefaults 持久化 |
+| `AppCatalog.swift` | 从宿主 App 模型建目录、索引和快照字段 |
+| `Preferences.swift` | 偏好设置与只保存身份的最小 `PinnedApp` |
 | `SettingsView.swift` | 主设置页、App 设置入口、关于页和宿主导航控制器访问器 |
 | `DockAppListView.swift` | 固定 App / 更多 App 管理页 |
 | `DockAppearance.swift` | 随浅色/深色主题变化的颜色 |
 | `DockInfo.swift` | 关于页使用的版本号和链接 |
-| `DockModels.swift` | `DockEntry` 与动作类型 |
+| `DockModels.swift` | `DockEntry` 视图模型 |
 | `Runtime.swift` | ObjC runtime / KVC 小工具 |
 
 ## 2. 启动与注入检查
@@ -46,11 +50,22 @@ selector 的地方，均属于未公开的内部实现：
 - `Bundle.main.bundleIdentifier` 必须包含 `livecontainer`；
 - `HOME` 与 `LC_HOME_PATH` 都存在时，两者必须相等。
 
-接着检查三个类是否存在。`tick()` 每 0.4 秒运行一次，在 host UI 可用前不会
-继续；第一次拿到可用的 `UIWindowScene` 后调用 `bootstrap()`。
+接着检查 `MultitaskDockManager`、`DecoratedAppSceneViewController`、
+`LCUITweakHelper` 三个类，并要求：
 
-`bootstrap()` 会检查下列 selector 是否存在，缺一即把缺少的名字写入日志并
-保持 inert：
+- `LCUITweakHelper.apps` / `hiddenApps`（LiveContainer 的 Add-on App 列表桥）
+  存在（宿主 `LCAppManagement.swift`）；
+- `LCAppModel.runFromObjectiveC...` 启动桥存在；
+- `LCMultitaskMode` 对应虚拟多任务窗口模式（0）。native window 模式下
+  `DecoratedAppSceneViewController` 窗口不会创建，所以插件和宿主自己的
+  desktop dock 一样直接保持 inert，不注册设置页和定时器。
+
+都通过后才标记 `started`、注册设置页、启动 0.4 秒 `tick()`，并监听 App
+激活/失活和 App 列表变更通知。
+
+`tick()` 在 host UI 可用前不会继续；第一次拿到可用的 `UIWindowScene` 后
+调用 `bootstrap()`。`bootstrap()` 会检查下列 selector 是否存在，缺一即把
+缺少的名字写入日志并保持 inert：
 
 - manager：`shared`、`addRunningApp:appUUID:view:`、`removeRunningApp:`、
   `isCollapsed`、`notifyDockCollapseChanged`
@@ -59,8 +74,15 @@ selector 的地方，均属于未公开的内部实现：
   `closeWindow`
 
 检查通过后，用 `Runtime.swizzle` 把 hook selector 与原实现交换，并保存
-`MultitaskDockManager.shared` 的引用。若插件在已有窗口出现后才加载，
-`adoptExistingWindows()` 会从 manager 的 `windowHostingView` 中补录它们。
+`MultitaskDockManager.shared` 的引用。bootstrap 同时从宿主的
+`HostIntegration.apps()` / `hiddenApps()` 载入 App 目录。若插件在已有窗口
+出现后才加载，`adoptExistingWindows()` 会从 manager 的 `windowHostingView`
+中补录它们。
+
+窗口/场景相关的 view 查找留在 `DockCoordinator` 的 `activeScene()` /
+`hostWindow(in:)`；它们负责取得 `bounds` 和 `safeAreaInsets`，再构造纯值
+`DockGeometry`。`DockDrawerState` 只保存 `progress`、`elastic`、pan/animation
+标志和释放时目标；`DockMenuBuilder` 的 action closures 由 coordinator 注入。
 
 ## 3. Window hooks
 
@@ -74,10 +96,13 @@ selector 的地方，均属于未公开的内部实现：
 
 - `appUUID`、窗口名称、弱引用 `view`；
 - 通过 `_viewDelegate` 拿到的 `DecoratedAppSceneViewController`；
-- 从 `appSceneVC.bundleId` 与 `AppCatalog` 补全的 bundle ID 和相对路径。
+- 从 `appSceneVC.bundleId` 与 `AppCatalog` 补全的 bundle ID、相对路径和
+  共享标记（`isShared`）；菜单动作直接查询 controller 的 `isMaximized`。
 
-`isHidden` 为 `view.isHidden || view.alpha < 0.05`；`isMaximized` 来自
-decorated controller 的 `isMaximized` 属性。
+`isHidden` 为 `view.isHidden || view.alpha < 0.05`。宿主自己的
+`MultitaskDockManager.apps` 是运行窗口的权威列表，但它是没有 `@objc`
+的 Swift 属性；0.4 秒 update 里的 hook 是当前唯一能稳定拿到它的办法，因此
+`RunningRegistry` 保留为宿主窗口数据的镜像。
 
 ### `DecoratedAppSceneViewController updateVerticalConstraints`
 
@@ -133,7 +158,7 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 - Handle 的垂直位置以可拖动区域中心的归一化 `handleYRatio` 存储（0...1）。
 
 设 `W = panelContentSize.width`，`g = 10`（边缘间距），`p` 为
-`drawerProgress`，`e` 为 `drawerElastic`（向内的 Extra 位移）：
+`DockDrawerState.progress`，`e` 为 `DockDrawerState.elastic`（向内的 Extra 位移）：
 
 - 面板 x（左侧，普通状态）：`safeLeft - W + p*(W+g) + e`；
 - 面板 x（右侧，普通状态）：`maxX - safeRight - p*(W+g) - e`；
@@ -142,15 +167,19 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 因此 `p = 0` 时 Dock 面板完全在屏幕外；`p = 1` 时面板与安全区之间保持
 10pt，Handle 的可拖动窗口紧贴面板内侧，可见胶囊再与面板间隔 10pt。
 
-抽屉状态有四个字段：
+抽屉的纯数值状态由 `DockDrawerState` 持有：
 
-- `drawerProgress`（0...1），
-- `drawerElastic`（超过完全打开后的额外位移），
-- `drawerPanActive`（手势进行中），
-- `isDrawerAnimating`（动画中）。
+- `progress`（0...1），
+- `elastic`（超过完全打开后的额外位移），
+- `isPanning`（手势进行中），
+- `isAnimating`（动画中），
+- 以及进行中手势的起点 `panStartProgress`。
 
-`tick()` 在这两个进行中状态下不重算几何，避免 0.4s 定时器打断手势或
-动画；还会在旋转后把 overlay window 的 frame 对齐到 scene 的 bounds。
+`DockGeometry` 接收 `bounds`、`safe` 和这些值，计算 `handleFrame` /
+`panelFrame` / `handleRatio` / `clampedHandleOrigin` 以及
+`rubberBandOffset`。这些计算不访问 UIKit 视图对象。`tick()` 在
+`isPanning || isAnimating` 时不重算几何，避免 0.4s 定时器打断手势或动画；
+还会在旋转后把 overlay window 的 frame 对齐到 scene 的 bounds。
 
 ## 6. 手势
 
@@ -195,7 +224,8 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 - 显示/隐藏图标取决于是否存在未固定的运行中 App，条件为
   `0 < pinnedCount < entries.count`，在固定项之后插入一条 5pt 高的分隔线。
 
-`DockItemView` 的菜单由 `DockCoordinator.menu(for:)` 生成。菜单按三组
+`DockItemView` 的菜单由 `DockMenuBuilder.menu(for:)` 生成（动作闭包由
+`DockCoordinator` 注入）。菜单按三组
 `UIMenu(options: .displayInline)` 排列，组间由系统绘制分隔线：
 
 1. 窗口状态：`全屏` 或 `退出全屏`，以及 `显示窗口`（隐藏时）或
@@ -204,40 +234,79 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 3. `退出`，仅运行中的窗口有，放在最后并标为 destructive。
 
 窗口动作直接调用 LC 的 `maximizeWindow` / `minimizeWindow` /
-`closeWindow`；`focus` 会取消隐藏、降 alpha 1、重置 transform、置前并
-重新套用 `WindowChrome.enforce`。全屏操作在切换前会保证窗口可见。
+`closeWindow`。`fullscreen` 在切换前确保隐藏窗口可见。
 
-## 8. App 目录和图标
+运行中窗口的聚焦与「显示窗口」不直接调用 Swift 方法。宿主的
+`MultitaskDockManager.bringMultitaskViewToFront(uuid:from:)` 是 Swift-only
+（没有 `@objc` selector，release 构建也不会导出可调用的符号），所以
+LCDock 改为调用已经在 `LCAppManagement.swift` 中提供的
+`LCAppModel.runFromObjectiveC(multitask:containerFolderName:…)`。`runApp`
+在窗口已经存在时会调用宿主的 `bringMultitaskViewToFront`（因此 PiP 处理、
+`LCMaxOneAppOnStage`、缩放动画等宿主行为都会保留），传入
+`running.appUUID` 可确保按实际容器找到窗口。找不到对应模型时回退到
+LCDock 的简化聚焦逻辑。固定 App 的启动也走同一个 `runFromObjectiveC`，
+容器使用宿主当前的 `uiSelectedContainer`。
 
-`AppCatalog` 扫描以下目录：
+`runFromObjectiveC`、`apps()`、`hiddenApps()` 都没有写进
+`LCUITweakHelper.h`，所以 LCDock 通过 Objective-C runtime 按 selector 调用；
+它们是 LiveContainer main 的 Add-on extension 提供的运行时 API，而不是
+永久 ABI。`HostIntegration.isSupported` 会在启动时检查这些 selector 是否存在。
 
-- `Documents/Applications`（私有 App）；
-- `NSHomeDirectory()/Documents/Applications`（回退）；
-- 通过 `LCSharedUtils.appGroupPath` 得到的共享
-  `LiveContainer/Applications`（也有已知 app group 的回退路径）。
+## 8. App 列表与图标
 
-对每个 `.app` bundle 读取 `Info.plist` 和 `LCAppInfo.plist`，得到名称、
-`CFBundleIdentifier`、`LCDataUUID` 以及共享标记。不会读取或依赖
-`LCAppInfo` 的 Swift 对象。
+`AppCatalog` 不扫描目录，也不解析 `Info.plist` / `LCAppInfo.plist`。
+LiveContainer main 在 `LCAppManagement.swift` 的
+`LCUITweakHelper` 扩展中已提供 `@MainActor @objc` 的
+`apps()`、`hiddenApps()` 和 `arm32EmuApps()`，以及
+`LCUIAppListDidChangeNotification`。LCDock 使用前两个：
 
-图标加载顺序：
+- `apps()` 是用户可见 App 的权威列表，`hiddenApps()` 是隐藏列表；
+- 两者都由 `LCAppModel` 组成。`LCAppModel` 标了 `@objcMembers`，
+  `appInfo` 可直接 KVC；`LCAppInfo` 提供 `relativeBundlePath`、
+  `displayName()`、`bundleIdentifier()`、`bundlePath()`、`isShared`、
+  `dataUUID` 等；
+- 当前选中的容器来自 `LCAppModel.uiSelectedContainer`，所有容器来自
+  `uiContainers`。因此运行窗口的 appUUID（容器 folderName）可以匹配任意
+  属于该 App 的容器，而不只依赖默认 `dataUUID`；
+- `AppCatalog.reload()` 接收列表变更通知后重建 `apps` / `hiddenApps`，
+  再发 LCDock 自己的 `appCatalogDidChange` 通知。`DockCoordinator` 收到后
+  刷新运行窗口元数据和 Dock 条目。App 设置页 `onAppear` 仍会主动 reload
+  一次。
 
-1. `LCAppIconLight.png` / `LCAppIconDark.png` 缓存；
-2. `CFBundleIconFile`、`CFBundleIconName`、`CFBundleIcons`（及
-   `CFBundleIcons~ipad`）、`CFBundleIconFiles` 声明的名字；
-3. 对声明名字先尝试 `UIImage(named:in:compatibleWith:)` 以读取 asset
-   catalog 中的原图；
-4. 再试声明的 loose PNG 名字（含 `@2x` / `@3x` / ipad 变体），取像素面积
-   最大者；
-5. 只有以上都没有时，才扫描文件名含 `icon` 的 PNG，并排除
-   `DefaultIcon`。LiveContainer bundle 里的 `DefaultIcon.png` 是蓝图占位
-   图，不能当作 Home 图标。
+`InstalledApp` 是即时构建的轻量视图：它保留真实的 `LCAppModel` 引用以及
+从宿主模型读出的字段。它不是持久化快照。`AppCatalog` 用 id、相对路径、
+容器 UUID、bundle ID 和显示名建立字典索引，`makeEntries()` 不再扫描数组。
 
-Home 图标单独由 `AppCatalog.hostIcon()` 从主 bundle 读取并缓存。
+`PinnedApp` 现在只保存共享/私有标记与 `relativeBundlePath` 两项身份信息，
+显示名、bundle ID、容器和图标每次从宿主模型读取。0.1.0 生成的 pinned
+JSON 带有旧的 `displayName`、`bundleIdentifier`、`container` 字段；这些
+额外键被 Codable 忽略，旧固定项仍能解码。`PinnedApp.id` 为
+`private:<relativeBundlePath>` 或 `shared:<relativeBundlePath>`，用于区分
+同一相对路径的私有/共享副本，也用于 `moreApps` 的已固定过滤。
+
+图标直接调用 LiveContainer 的底层生成器：
+`+[UIImage generateIconForBundleURL:style:hasBorder:]`（`LCUtils.h`），
+`style` 分别为 Light=0 / Dark=1，并固定传 `hasBorder:NO`。
+`LCAppInfo.iconIsDarkIcon:` 也会生成并缓存 `LCAppIconLight.png` /
+`LCAppIconDark.png`，但它固定传 `hasBorder:YES`；LCDock 不再读取这种带
+描边的缓存文件，避免此前已去掉的图标白边重新出现。每个
+`InstalledApp` 同时构建浅色和深色图标，`DockItemView` /
+`DockHomeButtonView` 根据 trait collection 选择，并在主题切换时更新。
+Home 图标由同一个生成器对 `Bundle.main.bundleURL` 生成。
+
+`HostIntegration` 集中了宿主 App 列表、图标生成、`runFromObjectiveC` 启动、
+`minimizeAllWindowsWithExcept:` 和设置页注册的 selector 调用。它们在宿主
+中虽由 `@objc` 暴露，但部分没有写进 `LCUITweakHelper.h`（属于
+LiveContainer main 的 Add-on extension，见 `LCAppManagement.swift`），所以
+LCDock 把这些调用视为可检查的运行时约定，并在启动前由
+`HostIntegration.isSupported` 检查 `apps`、`hiddenApps` 与
+`runFromObjectiveC...` 是否存在。窗口 Chrome 的 hook selector 仍留在
+`WindowChrome` 里，因为它们只在 swizzle 流程中使用。
 
 ## 9. 设置与 App 管理页
 
-设置入口通过 `LCUITweakHelper.registerSettingsPage:` 注册，返回一个
+设置入口通过 `HostIntegration.registerSettingsPage`（回调宿主
+`LCUITweakHelper.registerSettingsPage:`）注册，返回一个
 `UIHostingController(rootView: DockSettingsView())`。主设置页是 SwiftUI
 `Form`，包含：
 
@@ -261,8 +330,10 @@ Home 图标单独由 `AppCatalog.hostIcon()` 从主 bundle 读取并缓存。
 - 更多 App：每行左侧绿色加号添加；数据来自 `AppCatalog.apps` 减去已固定
   ID，并排除 LiveContainer 宿主。
 
-右上角「清空」会先弹确认，确认后 `pinned = []`。页面 `onAppear` 时重新
-加载目录，并清除历史遗留的 LiveContainer 固定项。
+右上角「清空」会先弹确认，确认后 `pinned = []`。页面 `onAppear` 时会让
+`AppCatalog` 重新读取宿主 App 列表，并清除历史遗留的 LiveContainer 固定项。
+固定行、更多 App 的名称和图标都来自当前 `LCAppModel`；已卸载的固定项
+回退显示路径名，不会丢失固定记录。
 
 ## 10. 偏好设置
 
@@ -278,8 +349,10 @@ Home 图标单独由 `AppCatalog.hostIcon()` 从主 bundle 读取并缓存。
 | `LCDock.autoHideDelay` | 2.8 | 0.8...10 |
 | `LCDock.pinned` | [] | JSON 编码的 `[PinnedApp]` |
 
-`PinnedApp.id` 是 `relativeBundlePath`；固定时同时保存显示名、bundle ID、
-共享标志和当时的容器 UUID。
+`PinnedApp.id` 为 `private:<relativeBundlePath>` 或
+`shared:<relativeBundlePath>`。持久化内容只有 `relativeBundlePath` 和
+`isShared`；显示名、bundle ID、容器 UUID、图标均来自当前宿主模型，不在
+偏好设置中保存快照。旧版本的 pinned JSON 里多余的字段会被忽略。
 
 ## 11. 自动收起和失焦
 
@@ -289,7 +362,7 @@ Home 图标单独由 `AppCatalog.hostIcon()` 从主 bundle 读取并缓存。
 - 长按菜单打开时 `menuHoldCount` 阻止自动收起；菜单关闭后立即收起；
 - 点击面板外的 `outsideButton` 立即收起；
 - `UIApplication.willResignActiveNotification` 时收起，且不播放动画；
-- 收起是 `drawerProgress → 0` 的几何动画；完成后隐藏面板宿主并刷新
+- 收起是 `DockDrawerState.progress → 0` 的几何动画；完成后隐藏面板宿主并刷新
   Handle。
 
 ## 12. 已知边界

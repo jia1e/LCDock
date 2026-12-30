@@ -1,7 +1,8 @@
 import Foundation
 
 /// Version and project links shown in the Settings → About section.
-/// Keep `version` in sync with MARKETING_VERSION in project.yml.
+/// `version` is rewritten by scripts/generate-dock-info.sh from the
+/// MARKETING_VERSION build setting during the Xcode build.
 enum DockInfo {
     static let version = "0.1.0"
     static let repositoryName = "jia1e/LCDock"
