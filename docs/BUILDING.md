@@ -48,8 +48,13 @@ shasum -a 256 dist/LCDock.dylib > dist/SHA256SUMS
 ```
 
 `LCDockBuildHost` 是只为给 xtool 提供 app 目标存在的空壳，不是交付物；
-实际的动态库目标是 `LCDock`。`project.yml` 中 `MARKETING_VERSION` 和
-`DockInfo.version` 要手工保持一致。
+实际的动态库目标是 `LCDock`。
+
+版本号的唯一来源是 `project.yml` 中的 `MARKETING_VERSION`。`LCDock` target
+有一个 pre-build phase 运行 `scripts/generate-dock-info.sh`，每次构建时
+把 `LCDock/DockInfo.swift` 的 `version` 同步为该 build setting；内容未变时
+不会重写文件。改动版本后，把自动生成的 `DockInfo.swift` 一起提交即可，不再
+手工改第二处数字。
 
 ## CI 和发布
 
@@ -65,8 +70,9 @@ shasum -a 256 dist/LCDock.dylib > dist/SHA256SUMS
 
 发布一个版本：
 
-1. 同步更新 `project.yml` 的 `MARKETING_VERSION` 和
-   `LCDock/DockInfo.swift` 的 `version`；
+1. 更新 `project.yml` 的 `MARKETING_VERSION`；构建阶段会用
+   `scripts/generate-dock-info.sh` 自动更新 `LCDock/DockInfo.swift` 的
+   `version`，把生成结果一起提交；
 2. 更新 `CHANGELOG.md` 和 README 中必要的版本描述；
 3. 提交并推送 `main`；
 4. 创建带注释的 tag 并推送：

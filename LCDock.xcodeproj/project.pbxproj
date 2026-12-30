@@ -134,6 +134,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 627B2A9F6176E743EECA198F /* Build configuration list for PBXNativeTarget "LCDock" */;
 			buildPhases = (
+				CBEED6198442C50F318EC0DA /* Sync DockInfo version */,
 				5EF2E4ECDDE15BF45965F519 /* Sources */,
 			);
 			buildRules = (
@@ -214,6 +215,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		CBEED6198442C50F318EC0DA /* Sync DockInfo version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Sync DockInfo version";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "bash \"$SRCROOT/scripts/generate-dock-info.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5EF2E4ECDDE15BF45965F519 /* Sources */ = {

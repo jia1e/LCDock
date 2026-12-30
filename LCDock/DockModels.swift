@@ -10,16 +10,21 @@ struct DockEntry {
     let installed: InstalledApp?
     let title: String
     let icon: UIImage?
+    let darkIcon: UIImage?
 
-    var isPinned: Bool { pin != nil }
     var isRunning: Bool { running != nil }
     var isHidden: Bool { running?.isHidden ?? false }
-    var isMaximized: Bool { running?.isMaximized ?? false }
+
+    func icon(for traits: UITraitCollection) -> UIImage? {
+        if traits.userInterfaceStyle == .dark {
+            return darkIcon ?? icon
+        }
+        return icon ?? darkIcon
+    }
 
     var container: String? {
         if let running { return running.appUUID }
-        if let container = pin?.container, !container.isEmpty { return container }
-        return installed?.dataUUID
+        return installed?.currentContainerUUID
     }
 
     var relativeBundlePath: String? {
@@ -29,23 +34,12 @@ struct DockEntry {
     }
 
     var isShared: Bool {
-        if let pin { return pin.isShared }
-        return installed?.isShared ?? false
+        installed?.isShared ?? pin?.isShared ?? false
     }
 
     var bundleIdentifier: String? {
-        if let value = pin?.bundleIdentifier, !value.isEmpty { return value }
+        if let value = installed?.bundleIdentifier, !value.isEmpty { return value }
         if let value = running?.bundleIdentifier, !value.isEmpty { return value }
-        return installed?.bundleIdentifier
+        return nil
     }
-}
-
-enum DockCommand {
-    case togglePin
-    case window
-    case fullscreen
-    case hide
-    case quit
-    case settings
-    case dataFolder
 }

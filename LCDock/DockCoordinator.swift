@@ -12,7 +12,6 @@ final class DockCoordinator: NSObject {
 
     private var started = false
     private var hooksInstalled = false
-    private var managerClass: AnyClass?
     private var manager: NSObject?
     private var timer: Timer?
 
@@ -59,6 +58,14 @@ final class DockCoordinator: NSObject {
             NSLog("[LCDock] incompatible LiveContainer build (classes missing)")
             return
         }
+        guard Self.isVirtualMultitaskMode else {
+            NSLog("[LCDock] native window multitask mode; plugin disabled")
+            return
+        }
+        guard AppCatalog.isHostAPIReady else {
+            NSLog("[LCDock] incompatible LiveContainer build (app-list API missing)")
+            return
+        }
         started = true
         registerSettingsPage()
 
@@ -72,6 +79,9 @@ final class DockCoordinator: NSObject {
         NotificationCenter.default.addObserver(
             self, selector: #selector(appWillResignActive),
             name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appCatalogDidChange),
+            name: .lcdockAppCatalogDidChange, object: nil)
         NSLog("[LCDock] started")
     }
 
@@ -81,6 +91,23 @@ final class DockCoordinator: NSObject {
 
     @objc private func appWillResignActive() {
         if panelIsOpen { hidePanel(animated: false) }
+    }
+
+    @objc private func appCatalogDidChange() {
+        registry.refreshMetadata()
+        refresh()
+    }
+
+    /// LiveContainer's native window mode (LCMultitaskMode == 1) does not
+    /// create DecoratedAppSceneViewController windows, which is all LCDock
+    /// can manage.  The host's own dock has the same virtual-window guard.
+    private static var isVirtualMultitaskMode: Bool {
+        guard let cls = NSClassFromString("LCSharedUtils"),
+              let groupID = Runtime.classObject(cls, "appGroupID") as? String,
+              !groupID.isEmpty,
+              let shared = UserDefaults(suiteName: groupID)
+        else { return true }
+        return shared.integer(forKey: "LCMultitaskMode") == 0
     }
 
     private static var isHostProcess: Bool {
@@ -201,7 +228,6 @@ final class DockCoordinator: NSObject {
             return false
         }
         manager = object
-        managerClass = dockClass
 
         AppCatalog.shared.reload()
         registry.refreshMetadata()
@@ -367,18 +393,37 @@ final class DockCoordinator: NSObject {
     // MARK: - Entries
 
     private func matchingRunning(for pin: PinnedApp) -> RunningWindow? {
-        if !pin.relativeBundlePath.isEmpty,
-           let entry = registry.entry(relativeBundlePath: pin.relativeBundlePath) {
-            return entry
+        let installed = AppCatalog.shared.app(matching: pin)
+        if let running = registry.windows.first(where: {
+            $0.relativeBundlePath == pin.relativeBundlePath && $0.isShared == installed?.isShared
+        }) {
+            return running
         }
-        if let container = pin.container,
-           let entry = registry.entry(appUUID: container) {
-            return entry
+        if let running = registry.windows.first(where: {
+            $0.relativeBundlePath == pin.relativeBundlePath
+        }) {
+            return running
         }
-        if !pin.bundleIdentifier.isEmpty {
-            return registry.windows.first { $0.bundleIdentifier == pin.bundleIdentifier }
+        if let installed {
+            if let running = registry.windows.first(where: {
+                installed.containerUUIDs.contains($0.appUUID)
+            }) {
+                return running
+            }
+            if !installed.bundleIdentifier.isEmpty,
+               let running = registry.windows.first(where: {
+                   $0.bundleIdentifier == installed.bundleIdentifier
+               }) {
+                return running
+            }
         }
         return nil
+    }
+
+    private func installedApp(for running: RunningWindow) -> InstalledApp? {
+        AppCatalog.shared.app(dataUUID: running.appUUID)
+            ?? running.bundleIdentifier.flatMap { AppCatalog.shared.app(bundleIdentifier: $0) }
+            ?? AppCatalog.shared.app(displayName: running.name, dataUUID: nil)
     }
 
     private func makeEntries() -> (entries: [DockEntry], pinnedCount: Int) {
@@ -388,30 +433,27 @@ final class DockCoordinator: NSObject {
         for pin in prefs.pinned {
             let running = matchingRunning(for: pin)
             if let running { used.insert(running.appUUID) }
-            let installed = AppCatalog.shared.app(relativeBundlePath: pin.relativeBundlePath)
-            let icon = installed?.icon
-                ?? running.flatMap { AppCatalog.shared.app(dataUUID: $0.appUUID)?.icon }
-            let title = installed?.displayName.isEmpty == false ? installed!.displayName : pin.displayName
+            let installed = AppCatalog.shared.app(matching: pin)
+                ?? running.flatMap { installedApp(for: $0) }
             entries.append(DockEntry(id: "pin:" + pin.id,
                                      pin: pin,
                                      running: running,
                                      installed: installed,
-                                     title: title,
-                                     icon: icon))
+                                     title: installed?.displayName ?? running?.name ?? pin.fallbackTitle,
+                                     icon: installed?.lightIcon,
+                                     darkIcon: installed?.darkIcon))
         }
 
         let pinnedCount = entries.count
         for running in registry.windows where !used.contains(running.appUUID) {
-            let installed = AppCatalog.shared.app(relativeBundlePath: running.relativeBundlePath ?? "")
-                ?? AppCatalog.shared.app(dataUUID: running.appUUID)
-                ?? running.bundleIdentifier.flatMap { AppCatalog.shared.app(bundleIdentifier: $0) }
-                ?? AppCatalog.shared.app(displayName: running.name, dataUUID: nil)
+            let installed = installedApp(for: running)
             entries.append(DockEntry(id: "run:" + running.appUUID,
                                      pin: nil,
                                      running: running,
                                      installed: installed,
                                      title: installed?.displayName ?? running.name,
-                                     icon: installed?.icon))
+                                     icon: installed?.lightIcon,
+                                     darkIcon: installed?.darkIcon))
         }
         return (entries, pinnedCount)
     }
@@ -772,10 +814,23 @@ final class DockCoordinator: NSObject {
     private func hideAllWindowsAndReturnHome() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         hidePanel(animated: true)
-        for window in registry.windows {
-            guard let view = window.view, let controller = window.controller else { continue }
-            view.layer.removeAllAnimations()
-            perform(controller, "minimizeWindow")
+
+        // Prefer LiveContainer's own minimize-all routine: it owns the
+        // authoritative running-window list and the same animation that the
+        // stock dock's minimize button uses.  The local loop is only a fallback
+        // for a host build whose manager lacks the selector.
+        if let manager, manager.responds(to: NSSelectorFromString("minimizeAllWindowsWithExcept:")) {
+            typealias MinimizeAllIMP = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+            let sel = NSSelectorFromString("minimizeAllWindowsWithExcept:")
+            let method = class_getInstanceMethod(type(of: manager), sel)!
+            let imp = unsafeBitCast(method_getImplementation(method), to: MinimizeAllIMP.self)
+            imp(manager, sel, nil)
+        } else {
+            for window in registry.windows {
+                guard let view = window.view, let controller = window.controller else { continue }
+                view.layer.removeAllAnimations()
+                perform(controller, "minimizeWindow")
+            }
         }
         registry.notifyChanged()
     }
@@ -827,6 +882,26 @@ final class DockCoordinator: NSObject {
     }
 
     private func focus(_ running: RunningWindow) {
+        // bringMultitaskViewToFront(uuid:from:) is Swift-only (no @objc), and
+        // release builds don't export a callable symbol for it, so it cannot
+        // be reached with NSSelectorFromString/perform.  However, LCAppModel's
+        // add-on bridge runFromObjectiveC → runApp calls that private helper
+        // itself when a window for the container already exists.  Route focus
+        // through the host instead of duplicating its PiP/animation behavior.
+        if let app = installedApp(for: running) {
+            HostAppLauncher.launch(app.model,
+                                   containerFolderName: running.appUUID,
+                                   multitask: true) { [weak self, weak running] error in
+                if error != nil, let running { self?.focusLocally(running) }
+            }
+            return
+        }
+        focusLocally(running)
+    }
+
+    /// Last-resort focus when no host app model is available.  The normal path
+    /// above lets LiveContainer bring the window forward and handle PiP etc.
+    private func focusLocally(_ running: RunningWindow) {
         guard let view = running.view,
               let controller = running.controller else { return }
         view.layer.removeAllAnimations()
@@ -842,22 +917,17 @@ final class DockCoordinator: NSObject {
     }
 
     private func launchPinned(_ pin: PinnedApp, entry: DockEntry) {
-        guard let path = entry.relativeBundlePath, !path.isEmpty else {
-            showAlert(title: L10n.text("无法打开 App", "Cannot open app"),
-                      message: L10n.text("这个固定项缺少 App 路径，请在设置里移除后重新添加。",
-                                         "This pin has no app path. Remove and add it again."))
+        guard let app = entry.installed else {
+            showAlert(title: L10n.text("找不到这个 App", "App not found"),
+                      message: L10n.text("它可能已被卸载。请在设置里取消固定，再重新选择。",
+                                         "It may have been uninstalled. Unpin it in Settings and choose it again."))
             return
         }
-        var comps = URLComponents()
-        comps.scheme = "livecontainer"
-        comps.host = "livecontainer-launch"
-        var items = [URLQueryItem(name: "bundle-name", value: path)]
-        if let container = entry.container, !container.isEmpty {
-            items.append(URLQueryItem(name: "container-folder-name", value: container))
+        HostAppLauncher.launch(app.model, containerFolderName: entry.container) { [weak self] error in
+            guard let error else { return }
+            self?.showAlert(title: L10n.text("无法打开 App", "Cannot open app"),
+                            message: error.localizedDescription)
         }
-        comps.queryItems = items
-        guard let url = comps.url else { return }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
     private func togglePin(_ entry: DockEntry) {
@@ -866,10 +936,7 @@ final class DockCoordinator: NSObject {
         } else {
             guard let path = entry.relativeBundlePath, !path.isEmpty else { return }
             prefs.addPin(PinnedApp(relativeBundlePath: path,
-                                   displayName: entry.title,
-                                   bundleIdentifier: entry.bundleIdentifier ?? "",
-                                   isShared: entry.installed?.isShared ?? false,
-                                   container: entry.container))
+                                   isShared: entry.installed?.isShared ?? entry.isShared))
         }
         refresh()
     }

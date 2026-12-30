@@ -23,36 +23,14 @@ enum Runtime {
         return imp(cls, sel)?.takeUnretainedValue()
     }
 
-    /// Call a zero-argument instance method returning an object.
-    static func object(_ obj: AnyObject, _ name: String) -> AnyObject? {
-        let sel = NSSelectorFromString(name)
-        guard let method = class_getInstanceMethod(type(of: obj), sel) else { return nil }
-        typealias IMP = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
-        let imp = unsafeBitCast(method_getImplementation(method), to: IMP.self)
-        return imp(obj, sel)?.takeUnretainedValue()
-    }
-
-    /// Call a one-object-argument instance method returning an object.
-    static func object(_ obj: AnyObject, _ name: String, with arg: AnyObject?) -> AnyObject? {
-        let sel = NSSelectorFromString(name)
-        guard let method = class_getInstanceMethod(type(of: obj), sel) else { return nil }
-        typealias IMP = @convention(c) (AnyObject, Selector, AnyObject?) -> Unmanaged<AnyObject>?
-        let imp = unsafeBitCast(method_getImplementation(method), to: IMP.self)
-        return imp(obj, sel, arg)?.takeUnretainedValue()
-    }
-
     static func bool(_ obj: NSObject, _ key: String, default fallback: Bool = false) -> Bool {
         (obj.value(forKey: key) as? Bool) ?? fallback
-    }
-
-    static func string(_ obj: NSObject, _ key: String) -> String? {
-        obj.value(forKey: key) as? String
     }
 
     /// Attach `hookSelector` (implemented on `hookClass`) to `target`,
     /// then exchange it with `originalSelector`.  After this returns,
     /// `hookSelector` holds the original implementation — the same
-    /// convention used throughout the reference plugin.
+    /// convention used throughout LCDock.
     @discardableResult
     static func swizzle(_ target: AnyClass,
                         original originalName: String,
@@ -71,12 +49,5 @@ enum Runtime {
         }
         method_exchangeImplementations(original, added)
         return true
-    }
-}
-
-extension NSObject {
-    /// KVC value as a trimmed string, tolerating NSString bridging.
-    func lcdockString(_ key: String) -> String? {
-        value(forKey: key) as? String
     }
 }

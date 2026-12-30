@@ -134,7 +134,9 @@ final class DockPanelController: UIViewController, UIScrollViewDelegate {
             subview.removeFromSuperview()
         }
 
-        let home = DockHomeButtonView(icon: AppCatalog.hostIcon(), iconSize: iconSize)
+        let home = DockHomeButtonView(lightIcon: AppCatalog.hostIcons.light,
+                                      darkIcon: AppCatalog.hostIcons.dark,
+                                      iconSize: iconSize)
         home.onActivate = { [weak self] in self?.onHome?() }
         stack.addArrangedSubview(home)
         home.widthAnchor.constraint(equalToConstant: iconSize).isActive = true
@@ -243,19 +245,22 @@ final class DockPanelHostController: UIViewController {
 final class DockHomeButtonView: UIButton {
     var onActivate: (() -> Void)?
     private let iconSize: CGFloat
+    private let lightIcon: UIImage?
+    private let darkIcon: UIImage?
     private let gradient = CAGradientLayer()
 
-    init(icon: UIImage?, iconSize: CGFloat) {
+    init(lightIcon: UIImage?, darkIcon: UIImage?, iconSize: CGFloat) {
         self.iconSize = iconSize
+        self.lightIcon = lightIcon
+        self.darkIcon = darkIcon
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         layer.cornerRadius = iconSize * 0.225
         layer.cornerCurve = .continuous
         layer.masksToBounds = true
 
-        if let icon {
-            setImage(icon, for: .normal)
-            imageView?.contentMode = .scaleAspectFill
+        if lightIcon != nil || darkIcon != nil {
+            applyIcon()
         } else {
             gradient.colors = [UIColor.systemBlue.cgColor,
                                UIColor(red: 0.25, green: 0.18, blue: 0.75, alpha: 1).cgColor]
@@ -283,6 +288,21 @@ final class DockHomeButtonView: UIButton {
         super.layoutSubviews()
         gradient.frame = bounds
         imageView?.frame = bounds
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle {
+            applyIcon()
+        }
+    }
+
+    private func applyIcon() {
+        let image = traitCollection.userInterfaceStyle == .dark
+            ? (darkIcon ?? lightIcon) : (lightIcon ?? darkIcon)
+        guard let image else { return }
+        setImage(image, for: .normal)
+        imageView?.contentMode = .scaleAspectFill
     }
 
     @objc private func didTap() {
@@ -317,12 +337,12 @@ final class DockItemView: UIButton {
         layer.masksToBounds = false
         contentHorizontalAlignment = .center
         contentVerticalAlignment = .center
-        if let icon = entry.icon {
+        if let icon = entry.icon(for: traitCollection) {
             setImage(icon, for: .normal)
             imageView?.contentMode = .scaleAspectFill
         } else {
             // A cheap, consistent placeholder for apps whose icon could
-            // not be read from LCAppInfo.
+            // not be generated from the host bundle.
             let symbol = UIImage(systemName: "app.dashed")?
                 .withRenderingMode(.alwaysTemplate)
             setImage(symbol, for: .normal)
@@ -373,6 +393,11 @@ final class DockItemView: UIButton {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle,
+           let image = entry.icon(for: traitCollection) {
+            setImage(image, for: .normal)
+            imageView?.contentMode = .scaleAspectFill
+        }
         applyAppearance()
     }
 
