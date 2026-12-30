@@ -9,22 +9,21 @@ struct DockSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(L10n.text("启用 LCDock", "Enable LCDock"), isOn: $prefs.enabled)
-                Picker(L10n.text("停靠边缘", "Edge"), selection: $prefs.side) {
-                    Text(L10n.text("左", "Left")).tag(DockSide.left)
-                    Text(L10n.text("右", "Right")).tag(DockSide.right)
+                Toggle(L10n.string(.settingsEnable), isOn: $prefs.enabled)
+                Picker(L10n.string(.settingsEdge), selection: $prefs.side) {
+                    Text(L10n.string(.settingsEdgeLeft)).tag(DockSide.left)
+                    Text(L10n.string(.settingsEdgeRight)).tag(DockSide.right)
                 }
                 .pickerStyle(.segmented)
             } header: {
-                Text(L10n.text("Dock", "Dock"))
+                Text(L10n.string(.commonDock))
             } footer: {
-                Text(L10n.text("也可以长按边缘胶囊，把它拖到另一侧；上下位置会自动保存。",
-                               "You can also long-press the edge capsule to drag it up/down or to the other edge."))
+                Text(L10n.string(.settingsEdgeFooter))
             }
 
             Section {
                 HStack {
-                    Text(L10n.text("图标大小", "Icon size"))
+                    Text(L10n.string(.settingsIconSize))
                     Slider(value: $prefs.iconSize, in: 30...76, step: 1)
                     Text("\(Int(prefs.iconSize))")
                         .monospacedDigit()
@@ -32,7 +31,7 @@ struct DockSettingsView: View {
                         .frame(width: 30, alignment: .trailing)
                 }
                 HStack {
-                    Text(L10n.text("最大高度", "Max height"))
+                    Text(L10n.string(.settingsMaxHeight))
                     Slider(value: $prefs.maxHeightRatio, in: 0.25...0.88, step: 0.01)
                     Text("\(Int(prefs.maxHeightRatio * 100))%")
                         .monospacedDigit()
@@ -40,7 +39,7 @@ struct DockSettingsView: View {
                         .frame(width: 44, alignment: .trailing)
                 }
                 HStack {
-                    Text(L10n.text("自动收起", "Auto-hide"))
+                    Text(L10n.string(.settingsAutoHide))
                     Slider(value: $prefs.autoHideDelay, in: 0.8...10, step: 0.1)
                     Text(String(format: "%.1fs", prefs.autoHideDelay))
                         .monospacedDigit()
@@ -48,10 +47,9 @@ struct DockSettingsView: View {
                         .frame(width: 44, alignment: .trailing)
                 }
             } header: {
-                Text(L10n.text("外观", "Appearance"))
+                Text(L10n.string(.settingsAppearance))
             } footer: {
-                Text(L10n.text("内容超过最大高度时，Dock 内部可以滚动。",
-                               "When the icons exceed the maximum height, the dock scrolls."))
+                Text(L10n.string(.settingsAppearanceFooter))
             }
 
             // The App list lives on its own page, entered at the same
@@ -61,7 +59,7 @@ struct DockSettingsView: View {
                     openAppList()
                 } label: {
                     HStack(spacing: 12) {
-                        Label(L10n.text("App", "App"), systemImage: "square.grid.2x2")
+                        Label(L10n.string(.commonApp), systemImage: "square.grid.2x2")
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
@@ -71,13 +69,12 @@ struct DockSettingsView: View {
                 }
                 .foregroundStyle(.primary)
             } footer: {
-                Text(L10n.text("管理固定的 App 和更多 App。",
-                               "Manage pinned apps and more apps."))
+                Text(L10n.string(.settingsAppFooter))
             }
 
             Section {
                 HStack {
-                    Text(L10n.text("版本", "Version"))
+                    Text(L10n.string(.settingsVersion))
                     Spacer()
                     Text(DockInfo.version)
                         .monospacedDigit()
@@ -85,7 +82,7 @@ struct DockSettingsView: View {
                 }
                 Link(destination: DockInfo.repositoryURL) {
                     HStack(spacing: 12) {
-                        Label(L10n.text("GitHub 仓库", "GitHub Repository"),
+                        Label(L10n.string(.settingsRepository),
                               systemImage: "chevron.left.forwardslash.chevron.right")
                         Spacer()
                         Text(DockInfo.repositoryName)
@@ -100,7 +97,7 @@ struct DockSettingsView: View {
                 .foregroundStyle(.primary)
                 Link(destination: DockInfo.licenseURL) {
                     HStack(spacing: 12) {
-                        Label(L10n.text("开源协议", "License"), systemImage: "doc.text")
+                        Label(L10n.string(.settingsLicense), systemImage: "doc.text")
                         Spacer()
                         Text("AGPL-3.0")
                             .foregroundStyle(.secondary)
@@ -113,10 +110,9 @@ struct DockSettingsView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
             } header: {
-                Text(L10n.text("关于", "About"))
+                Text(L10n.string(.settingsAbout))
             } footer: {
-                Text(L10n.text("LCDock 是 LiveContainer 的一个独立 UI Add-on。",
-                               "LCDock is an independent UI add-on for LiveContainer."))
+                Text(L10n.string(.settingsAboutFooter))
             }
         }
         .navigationTitle("LCDock")

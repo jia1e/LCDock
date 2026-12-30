@@ -5,6 +5,22 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Breaking changes
+
+- LCDock now ships as a dynamic `LCDock.framework` bundle instead of a
+  standalone `LCDock.dylib`. Remove the old dylib before installing the
+  framework; the two formats are not interchangeable.
+- Removed the old pin-snapshot decoding compatibility and the legacy cleanup
+  of host-app pins in the App list. Version 0.2.0 does not migrate previous
+  pin records.
+
+### Added
+
+- User-visible strings now live in `LCDock/Resources/Localizable.xcstrings`
+  (String Catalog) with English and Simplified Chinese translations. The
+  framework bundle resolves them via Foundation, so language selection follows
+  the host's actual localization instead of a manual preferred-language check.
+
 ## [0.1.1] - 2026-12-30
 
 ### Changed

@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build LCDock dylib
+    name: Build LCDock framework
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
@@ -38,15 +38,20 @@ jobs:
 
       - name: Verify artifact
         run: |
-          file dist/LCDock.dylib
-          codesign --verify --strict dist/LCDock.dylib
           (cd dist && shasum -a 256 -c SHA256SUMS)
+          rm -rf /tmp/lcdock-artifact
+          mkdir -p /tmp/lcdock-artifact
+          unzip -q dist/LCDock.framework.zip -d /tmp/lcdock-artifact
+          file /tmp/lcdock-artifact/LCDock.framework/LCDock
+          codesign --verify --strict /tmp/lcdock-artifact/LCDock.framework
+          test -f /tmp/lcdock-artifact/LCDock.framework/en.lproj/Localizable.strings
+          test -f /tmp/lcdock-artifact/LCDock.framework/zh-Hans.lproj/Localizable.strings
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
-          name: lcdock-dylib
+          name: lcdock-framework
           path: |
-            dist/LCDock.dylib
+            dist/LCDock.framework.zip
             dist/SHA256SUMS
           if-no-files-found: error

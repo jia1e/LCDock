@@ -18,7 +18,7 @@ xcodegen generate      # 修改 project.yml 后需要重新执行
 scripts/build.sh
 ```
 
-脚本使用：
+`LCDock` target 是动态 framework。脚本使用：
 
 ```sh
 xcodebuild \
@@ -31,11 +31,14 @@ xcodebuild \
   build
 ```
 
-并把产物复制到（已被 git 忽略的）`dist/`：
+然后把 `LCDock.framework` 复制到（已被 git 忽略的）`dist/`，检查
+`en.lproj/Localizable.strings` 与 `zh-Hans.lproj/Localizable.strings` 是否存在，
+用 `codesign --force --sign -` 对 framework bundle 做 ad-hoc 签名，最后：
 
-- `dist/LCDock.dylib`：`arm64` 动态库，由 `OTHER_LDFLAGS` 的
-  `-Wl,-adhoc_codesign` 写入 ad-hoc 签名；
-- `dist/SHA256SUMS`：`sha256` 校验文件。
+- `dist/LCDock.framework/`：`arm64` 动态 framework，`Info.plist`、二进制和
+  `Localizable.strings` 资源都在 bundle 内；
+- `dist/LCDock.framework.zip`：framework 的 zip 包，是实际发布附件；
+- `dist/SHA256SUMS`：`LCDock.framework.zip` 的 `sha256` 校验文件。
 
 `DERIVED_DATA` 默认是仓库里的 `build/`，可以通过环境变量覆盖。
 
@@ -43,12 +46,17 @@ xcodebuild \
 
 ```sh
 xtool dev build --configuration release --scheme LCDockBuildHost
-cp xtool/LCDockBuildHost.app/LCDock.dylib dist/LCDock.dylib
-shasum -a 256 dist/LCDock.dylib > dist/SHA256SUMS
+mkdir -p dist
+rm -rf dist/LCDock.framework
+cp -R xtool/LCDockBuildHost.app/Frameworks/LCDock.framework dist/LCDock.framework
+codesign --force --sign - dist/LCDock.framework
+ditto -c -k --keepParent dist/LCDock.framework dist/LCDock.framework.zip
+(cd dist && shasum -a 256 LCDock.framework.zip > SHA256SUMS)
 ```
 
 `LCDockBuildHost` 是只为给 xtool 提供 app 目标存在的空壳，不是交付物；
-实际的动态库目标是 `LCDock`。
+实际的 framework 目标是 `LCDock`。xtool 的 app 会把 framework 嵌入
+`Frameworks/`，复制时注意取的是 `LCDock.framework` 整个目录。
 
 版本号的唯一来源是 `project.yml` 中的 `MARKETING_VERSION`。`LCDock` target
 有一个 pre-build phase 运行 `scripts/generate-dock-info.sh`，每次构建时
@@ -60,8 +68,9 @@ shasum -a 256 dist/LCDock.dylib > dist/SHA256SUMS
 
 `.github/workflows/ci.yml` 在 push 到 `main`、pull request 和手动触发时
 运行：直接使用仓库中已生成的 `LCDock.xcodeproj` 调用 `scripts/build.sh`，
-检查签名并上传 `LCDock.dylib` 与 `SHA256SUMS` artifact。修改
-`project.yml` 后请在本地先执行 `xcodegen generate` 并提交更新后的工程文件。
+解压后检查 framework 签名和两份本地化资源，并上传
+`LCDock.framework.zip` 与 `SHA256SUMS` artifact。修改 `project.yml` 后请在
+本地先执行 `xcodegen generate` 并提交更新后的工程文件。
 
 `.github/workflows/release.yml` 在推送 `v*` tag 时运行，用相同流程构建，
 并通过 `gh release create` 创建 GitHub Release、上传上述两个文件。所需的
@@ -78,23 +87,27 @@ shasum -a 256 dist/LCDock.dylib > dist/SHA256SUMS
 4. 创建带注释的 tag 并推送：
 
    ```sh
-   git tag -a v0.1.1 -m "LCDock v0.1.1"
-   git push origin v0.1.1
+   git tag -a v0.2.0 -m "LCDock v0.2.0"
+   git push origin v0.2.0
    ```
 
 5. 等待 Release workflow 完成，在 GitHub Releases 检查附件：
-   `LCDock.dylib`、`SHA256SUMS`。
+   `LCDock.framework.zip`、`SHA256SUMS`。
 
-`dist/` 是构建输出，不纳入版本控制。Release 附件才是发布版本。
+0.2.0 起只发布 framework 包，不再附带 `LCDock.dylib`。`dist/` 是构建输出，
+不纳入版本控制；Release 附件才是发布版本。
 
 ## 代码检查
 
 CI 现在执行的检查：
 
 ```sh
-file dist/LCDock.dylib
-codesign --verify --strict dist/LCDock.dylib
 (cd dist && shasum -a 256 -c SHA256SUMS)
+unzip -q dist/LCDock.framework.zip -d /tmp/lcdock-artifact
+file /tmp/lcdock-artifact/LCDock.framework/LCDock
+codesign --verify --strict /tmp/lcdock-artifact/LCDock.framework
+test -f /tmp/lcdock-artifact/LCDock.framework/en.lproj/Localizable.strings
+test -f /tmp/lcdock-artifact/LCDock.framework/zh-Hans.lproj/Localizable.strings
 ```
 
 运行时交互必须在安装了 LiveContainer 的 iOS/iPadOS 设备上验证；普通

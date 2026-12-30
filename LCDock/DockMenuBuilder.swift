@@ -24,8 +24,8 @@ struct DockMenuBuilder {
             var windowActions: [UIMenuElement] = []
 
             windowActions.append(UIAction(
-                title: maxed ? L10n.text("退出全屏", "Exit Fullscreen")
-                             : L10n.text("全屏", "Fullscreen"),
+                title: maxed ? L10n.string(.menuExitFullscreen)
+                             : L10n.string(.menuFullscreen),
                 image: UIImage(systemName: maxed
                                 ? "arrow.down.right.and.arrow.up.left"
                                 : "arrow.up.left.and.arrow.down.right")) { _ in
@@ -35,14 +35,14 @@ struct DockMenuBuilder {
 
             if hidden {
                 windowActions.append(UIAction(
-                    title: L10n.text("显示窗口", "Show Window"),
+                    title: L10n.string(.menuShowWindow),
                     image: UIImage(systemName: "macwindow")) { _ in
                     showWindow(entry)
                     dismiss()
                 })
             } else {
                 windowActions.append(UIAction(
-                    title: L10n.text("隐藏窗口", "Hide Window"),
+                    title: L10n.string(.menuHideWindow),
                     image: UIImage(systemName: "minus.circle")) { _ in
                     hideWindow(entry)
                     dismiss()
@@ -56,14 +56,14 @@ struct DockMenuBuilder {
         var appActions: [UIMenuElement] = []
         if entry.pin != nil {
             appActions.append(UIAction(
-                title: L10n.text("取消固定", "Unpin"),
+                title: L10n.string(.menuUnpin),
                 image: UIImage(systemName: "pin.slash")) { _ in
                 togglePin(entry)
                 dismiss()
             })
         } else if entry.relativeBundlePath?.isEmpty == false {
             appActions.append(UIAction(
-                title: L10n.text("固定", "Pin"),
+                title: L10n.string(.menuPin),
                 image: UIImage(systemName: "pin")) { _ in
                 togglePin(entry)
                 dismiss()
@@ -74,7 +74,7 @@ struct DockMenuBuilder {
         // data folder at LCPath.dataPath.
         let hasContainer = entry.container?.isEmpty == false && !entry.isShared
         appActions.append(UIAction(
-            title: L10n.text("打开数据文件夹", "Open Data Folder"),
+            title: L10n.string(.menuOpenDataFolder),
             image: UIImage(systemName: "folder"),
             attributes: hasContainer ? [] : .disabled) { _ in
             openDataFolder(entry)
@@ -88,7 +88,7 @@ struct DockMenuBuilder {
 
         if hasWindowActions {
             sections.append(UIMenu(title: "", options: .displayInline, children: [
-                UIAction(title: L10n.text("退出", "Quit"),
+                UIAction(title: L10n.string(.menuQuit),
                          image: UIImage(systemName: "xmark.circle"),
                          attributes: .destructive) { _ in
                     quitWindow(entry)

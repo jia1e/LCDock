@@ -2,7 +2,7 @@ import Foundation
 import ObjectiveC
 import UIKit
 
-/// Small Objective-C runtime helpers.  LCDock is an external dylib and
+/// Small Objective-C runtime helpers.  LCDock is an external framework and
 /// intentionally does not link against the LiveContainer Swift module:
 /// every host symbol is discovered at runtime so a mismatch disables the
 /// affected feature instead of crashing the host.

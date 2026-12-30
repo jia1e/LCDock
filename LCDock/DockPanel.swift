@@ -275,10 +275,8 @@ final class DockHomeButtonView: UIButton {
             tintColor = .white
             imageView?.contentMode = .center
         }
-        accessibilityLabel = L10n.text("隐藏所有窗口并回到 LiveContainer",
-                                      "Hide all windows and return to LiveContainer")
-        accessibilityHint = L10n.text("隐藏所有多任务窗口，回到 LiveContainer 主界面",
-                                     "Minimizes every multitask window and returns to LiveContainer")
+        accessibilityLabel = L10n.string(.homeAccessibilityLabel)
+        accessibilityHint = L10n.string(.homeAccessibilityHint)
         addTarget(self, action: #selector(didTap), for: .touchUpInside)
     }
 
