@@ -22,6 +22,11 @@ final class DockCoordinator: NSObject {
         togglePin: { [weak self] entry in self?.togglePin(entry) },
         openDataFolder: { [weak self] entry in self?.openDataFolder(entry) },
         quitWindow: { [weak self] entry in self?.quitWindow(entry) },
+        copyPID: { [weak self] entry in self?.copyPID(entry) },
+        togglePictureInPicture: { [weak self] entry in
+            self?.togglePictureInPicture(entry)
+        },
+        scaleWindow: { [weak self] entry in self?.beginScaleAdjustment(entry) },
         dismiss: { [weak self] in self?.hidePanel(animated: true) })
 
     private var overlayWindow: UIWindow?
@@ -32,6 +37,13 @@ final class DockCoordinator: NSObject {
     private var panelIsOpen = false
     private var hideWork: DispatchWorkItem?
     private var menuHoldCount = 0
+
+    // The scale session starts by closing the drawer and hiding the handle;
+    // it ends after the standalone HUD slides out and the handle fades back.
+    private var scaleTarget: RunningWindow?
+    private var scaleControl: DockScaleControlController?
+    private var isScaleControlVisible = false
+    private var isScaleDismissing = false
 
     // The drawer is a continuous, finger-tracked surface.  Its numeric
     // progress/rubber-band state and release transitions live in the pure
@@ -98,6 +110,17 @@ final class DockCoordinator: NSObject {
     }
 
     @objc private func appWillResignActive() {
+        if scaleTarget != nil {
+            if isScaleControlVisible {
+                finishScaleAdjustment(animated: false)
+            } else {
+                // The drawer is still closing toward the scale HUD.  Let its
+                // completion take the normal close path instead.
+                scaleTarget = nil
+                isScaleControlVisible = false
+                restoreHandleAfterScale(animated: false)
+            }
+        }
         if panelIsOpen { hidePanel(animated: false) }
     }
 
@@ -137,6 +160,13 @@ final class DockCoordinator: NSObject {
 
         if let window = overlayWindow, window.frame != scene.coordinateSpace.bounds {
             window.frame = scene.coordinateSpace.bounds
+        }
+
+        if scaleTarget != nil {
+            if isScaleControlVisible {
+                positionScaleControl(in: scene)
+            }
+            return
         }
 
         if panelIsOpen {
@@ -282,10 +312,12 @@ final class DockCoordinator: NSObject {
         let handle = DockHandleController()
         let panel = DockPanelController()
         let host = DockPanelHostController(panelController: panel)
+        let scale = DockScaleControlController()
         host.loadViewIfNeeded()
 
         let root = DockOverlayRootController(handleController: handle,
-                                             panelHostController: host)
+                                             panelHostController: host,
+                                             scaleController: scale)
         let window = DockOverlayWindow(windowScene: scene)
         window.frame = scene.coordinateSpace.bounds
         window.windowLevel = UIWindow.Level(rawValue: 1990)
@@ -298,6 +330,15 @@ final class DockCoordinator: NSObject {
         handleController = handle
         panelController = panel
         panelHostController = host
+        scaleControl = scale
+
+        scale.onValueChanged = { [weak self] value in
+            guard let self, let controller = self.scaleTarget?.controller else { return }
+            HostIntegration.setScale(value, for: controller)
+        }
+        scale.onDismissRequested = { [weak self] in
+            self?.finishScaleAdjustment(animated: true)
+        }
 
         handle.side = prefs.side
         handle.onOpen = { [weak self] in self?.toggleDockFromHandle() }
@@ -398,6 +439,7 @@ final class DockCoordinator: NSObject {
     }
 
     private func updateHandleVisibility(using entries: [DockEntry], scene: UIWindowScene) {
+        guard scaleTarget == nil else { return }
         guard let overlayWindow, let controller = handleController else { return }
         guard dragGrabOffset == nil else { return }
         let shouldShow = prefs.enabled && !entries.isEmpty
@@ -440,6 +482,7 @@ final class DockCoordinator: NSObject {
     // MARK: - Handle gestures
 
     private func handleDragBegan(at point: CGPoint) {
+        guard scaleTarget == nil else { return }
         guard !panelIsOpen, !drawer.isPanning, !drawer.isAnimating, drawer.progress == 0
         else { return }
         guard let controller = handleController, activeScene() != nil else { return }
@@ -543,7 +586,7 @@ final class DockCoordinator: NSObject {
     /// A tap on the handle toggles the drawer.  Dragging is handled
     /// separately by the continuous pan callbacks.
     private func toggleDockFromHandle() {
-        guard started else { return }
+        guard started, scaleTarget == nil else { return }
         if panelIsOpen {
             guard !drawer.isAnimating, !drawer.isPanning else { return }
             hidePanel(animated: true)
@@ -553,7 +596,7 @@ final class DockCoordinator: NSObject {
     }
 
     private func openDock() {
-        guard started, !panelIsOpen, !drawer.isPanning, !drawer.isAnimating,
+        guard started, scaleTarget == nil, !panelIsOpen, !drawer.isPanning, !drawer.isAnimating,
               drawer.progress == 0, activeScene() != nil else { return }
         guard preparePanelForPresentation() else { return }
         animateDrawer(to: 1)
@@ -662,7 +705,11 @@ final class DockCoordinator: NSObject {
             if target <= 0.0001 {
                 self.panelIsOpen = false
                 self.panelHostController?.view.isHidden = true
-                self.refreshHandleAfterClose()
+                if let scale = self.scaleTarget {
+                    self.presentScaleControl(for: scale)
+                } else {
+                    self.refreshHandleAfterClose()
+                }
             } else {
                 self.scheduleAutoHide()
             }
@@ -721,6 +768,128 @@ final class DockCoordinator: NSObject {
         registry.notifyChanged()
     }
 
+    // MARK: - Window title-menu actions
+
+    private func copyPID(_ entry: DockEntry) {
+        guard let appScene = entry.running?.appScene,
+              let pid = HostIntegration.processID(of: appScene) else { return }
+        UIPasteboard.general.string = String(pid)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    private func togglePictureInPicture(_ entry: DockEntry) {
+        guard let appScene = entry.running?.appScene,
+              HostIntegration.isAppRunning(appScene) else { return }
+        HostIntegration.togglePictureInPicture(appScene)
+    }
+
+    private func beginScaleAdjustment(_ entry: DockEntry) {
+        guard scaleTarget == nil,
+              let running = entry.running,
+              let appScene = running.appScene,
+              HostIntegration.isAppRunning(appScene),
+              let handle = handleController,
+              !drawer.isPanning
+        else { return }
+        // The menu can dismiss before or after its action handler.  If
+        // menuDidClose already started the close, take over that animation;
+        // if the panel is still opening, leave it alone.
+        if drawer.isAnimating && drawer.progress > 0.0001 { return }
+
+        scaleTarget = running
+        isScaleControlVisible = false
+        isScaleDismissing = false
+
+        // From this point the handle is a hidden, inert surface until the
+        // HUD has finished sliding out.
+        handle.prepareForDisplay()
+        handle.view.isUserInteractionEnabled = false
+        handle.view.accessibilityElementsHidden = true
+        UIView.animate(withDuration: 0.18, delay: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction]) {
+            handle.view.alpha = 0
+        }
+
+        if panelIsOpen {
+            if !drawer.isAnimating {
+                hidePanel(animated: true)
+            }
+        } else {
+            presentScaleControl(for: running)
+        }
+    }
+
+    private func presentScaleControl(for target: RunningWindow) {
+        guard let scaleControl,
+              let scene = activeScene(),
+              let controller = target.controller,
+              let appScene = target.appScene,
+              HostIntegration.isAppRunning(appScene),
+              registry.windows.contains(where: { $0 === target })
+        else {
+            scaleTarget = nil
+            isScaleControlVisible = false
+            restoreHandleAfterScale(animated: false)
+            return
+        }
+        let frame = scaleControlFrame(in: scene)
+        isScaleControlVisible = true
+        scaleControl.present(value: HostIntegration.scaleRatio(for: controller),
+                             frame: frame, side: prefs.side)
+    }
+
+    private func scaleControlFrame(in scene: UIWindowScene) -> CGRect {
+        let g = geometry(in: scene)
+        let metrics = DockScaleControlMetrics(screenSize: g.bounds.size)
+        let size = metrics.restingSize
+        let growth = (metrics.activeSize.height - size.height) / 2
+        let verticalMargin: CGFloat = 18 + growth
+        let x: CGFloat = prefs.side == .left
+            ? g.bounds.minX + g.safe.left + DockHandleMetrics.edgeGap
+            : g.bounds.maxX - g.safe.right - DockHandleMetrics.edgeGap - size.width
+        let anchorY = handleFrame(side: prefs.side,
+                                  ratio: prefs.handleYRatio,
+                                  scene: scene).midY
+        let minY = g.bounds.minY + g.safe.top + verticalMargin
+        let maxY = max(minY, g.bounds.maxY - g.safe.bottom - size.height - verticalMargin)
+        let y = min(max(anchorY - size.height / 2, minY), maxY)
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    private func positionScaleControl(in scene: UIWindowScene) {
+        scaleControl?.updateLayout(frame: scaleControlFrame(in: scene), side: prefs.side)
+    }
+
+    private func finishScaleAdjustment(animated: Bool) {
+        guard isScaleControlVisible, let scaleControl, !isScaleDismissing else { return }
+        isScaleDismissing = true
+        scaleControl.dismiss(animated: animated) { [weak self] in
+            guard let self else { return }
+            self.isScaleControlVisible = false
+            self.isScaleDismissing = false
+            self.scaleTarget = nil
+            self.restoreHandleAfterScale(animated: animated)
+        }
+    }
+
+    private func restoreHandleAfterScale(animated: Bool) {
+        guard let handle = handleController else { return }
+        handle.prepareForDisplay()
+        handle.view.isUserInteractionEnabled = true
+        handle.view.accessibilityElementsHidden = false
+        if let scene = activeScene() {
+            updateHandleVisibility(using: makeEntries().entries, scene: scene)
+        }
+        if animated {
+            UIView.animate(withDuration: 0.28, delay: 0,
+                           options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]) {
+                handle.view.alpha = 1
+            }
+        } else {
+            handle.view.alpha = 1
+        }
+    }
+
     // MARK: - Refresh after host changes
 
     func noteAddedWindow(view: UIView?) {
@@ -729,6 +898,19 @@ final class DockCoordinator: NSObject {
 
     func refresh() {
         guard started else { return }
+        if let target = scaleTarget {
+            if registry.windows.contains(where: { $0 === target }) { return }
+            if isScaleControlVisible {
+                finishScaleAdjustment(animated: false)
+            } else {
+                // The drawer is mid-close; its completion handles the
+                // missing target as an ordinary close.
+                scaleTarget = nil
+                isScaleControlVisible = false
+                restoreHandleAfterScale(animated: false)
+            }
+            return
+        }
         // Never re-layout the drawer while a finger or our own transition
         // currently owns its geometry.
         if drawer.isAnimating || drawer.isPanning { return }

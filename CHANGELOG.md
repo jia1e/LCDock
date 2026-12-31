@@ -5,6 +5,22 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Running-window context menu now includes Copy PID, Enable Picture-in-Picture
+  and Scale, using the host's `PiPManager` and scale update paths.
+- Scale opens a standalone vertical Liquid Glass slider. The Dock collapses
+  and the handle becomes fully transparent while the slider slides in; it
+  does not dim the screen and slides out before the handle fades back to its
+  default appearance. The pill matches the system volume HUD in its resting
+  and expanded sizes, is draggable over its whole surface with delta-based
+  movement (no thumb), shows the percentage at the top, enlarges from the
+  screen-facing edge, and restarts the auto-dismiss delay after each drag.
+- Touching the slider now enlarges it immediately and pauses the dismissal
+  timer before any drag begins; lifting restores its size right away and
+  restarts the delay. The size transitions use a livelier under-damped
+  spring, and reversing mid-animation begins from the in-flight state.
+
 ## [0.2.0] - 2026-12-31
 
 ### Breaking changes

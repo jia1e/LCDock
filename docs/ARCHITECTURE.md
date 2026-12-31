@@ -23,6 +23,7 @@ selector 的地方，均属于未公开的内部实现：
 | `DockGeometry.swift` | Handle 与面板的纯几何计算（安全区、比例、橡皮筋） |
 | `DockDrawerState.swift` | 抽屉的纯数值状态与开/合阈值 |
 | `DockMenuBuilder.swift` | Dock 图标长按菜单的结构与文案 |
+| `DockScaleControl.swift` | 独立的竖向缩放滑条（液态玻璃、HUD 动画与数值调整） |
 | `HostIntegration.swift` | 宿主 Add-on API 的类型化动态调用入口 |
 | `L10n.swift` | String Catalog key 与 framework bundle 查询封装 |
 | `Resources/Localizable.xcstrings` | English / 简体中文界面资源（String Catalog） |
@@ -232,16 +233,48 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
   `0 < pinnedCount < entries.count`，在固定项之后插入一条 5pt 高的分隔线。
 
 `DockItemView` 的菜单由 `DockMenuBuilder.menu(for:)` 生成（动作闭包由
-`DockCoordinator` 注入）。菜单按三组
+`DockCoordinator` 注入）。菜单按四组
 `UIMenu(options: .displayInline)` 排列，组间由系统绘制分隔线：
 
-1. 窗口状态：`全屏` 或 `退出全屏`，以及 `显示窗口`（隐藏时）或
-   `隐藏窗口`（可见时）；
+1. 窗口状态：`全屏` 或 `退出全屏`，`显示窗口`（隐藏时）或 `隐藏窗口`
+   （可见时），`启用画中画模式`，`缩放比例`；
 2. App 配置：`固定` 或 `取消固定`、`打开数据文件夹`；
-3. `退出`，仅运行中的窗口有，放在最后并标为 destructive。
+3. 辅助：`复制 PID`；
+4. `退出`，仅运行中的窗口有，放在最后并标为 destructive。
 
 窗口动作直接调用 LC 的 `maximizeWindow` / `minimizeWindow` /
-`closeWindow`。`fullscreen` 在切换前确保隐藏窗口可见。
+`closeWindow`。`fullscreen` 在切换前确保隐藏窗口可见。复制 PID 读取
+`appSceneVC.pid` 写入 `UIPasteboard`；画中画通过 `PiPManager.shared` 的
+`isPiPWithVC:` / `startPiPWithVC:` / `stopPiP` 切换；缩放通过宿主
+`scaleSliderChanged:` 应用，确保窗口 safe area 和 scene settings 同步。
+
+### 窗口缩放滑条
+
+选择 `缩放比例` 后 `DockCoordinator` 记录目标 `RunningWindow`、让 Handle
+完全透明并收起 Dock；抽屉关闭动画结束后从屏幕同侧滑入
+`DockScaleControlController`：
+
+- 透明的全屏命中面不填充任何颜色，因此不会压暗屏幕；点击空白处立即退出；
+- 胶囊尺寸与系统音量条一致并随屏幕短边等比缩放：402pt 参考屏上静止为
+  48.2×147.2pt，拖动展开后为 59.1×170.1pt；浅色/深色模式都使用固定暗色
+  渐变玻璃底、近白填充和亮色描边（iOS 26 为带暗色 tint 的
+  `UIGlassEffect(.regular)`，低版本为 `systemUltraThinMaterialDark` blur），
+  底部进度从下向上对应 50%–200%；
+- 没有 thumb 或 `UISlider`：整条胶囊安装一个 `UIPanGestureRecognizer`，
+  用纵向拖动距离计算比例增量，手指落在哪里都不会造成数值跳变；
+- `touchesBegan` 立即进入放大状态并取消自动收起计时，无须先移动手指；
+  `touchesEnded`/`touchesCancelled` 立即用弹簧缩回并重新预约退出，pan 的
+  生命周期会兜底处理取消；
+- 放大和缩回使用明显低于临界阻尼的弹簧（展开约 0.42 秒、阻尼 0.58，
+  允许轻微过冲），并从当前展示状态开始，以便触摸打断时平滑反向；
+- 比例数字放在胶囊内顶部，填充升到文字区域时自动切为深色字；
+- 放大时固定靠屏幕这一侧的边缘（左侧 Dock 固定左边缘，右侧 Dock 对称），
+  弹簧放大到音量条的展开尺寸；初始按 Handle 当前纵向中心定位并避开
+  safe area；
+- 松手后缩回并预约 0.9 秒自动收起；期间再次触摸会立刻取消旧计时，松手后
+  重新从 0.9 秒计时；打开后 2.5 秒未操作也会收起；
+- 滑出动画完成后才把 Handle 从 alpha 0 渐变回可见（并恢复默认 0.32 背景
+  透明度）；窗口列表变化或 App 进入后台会立即结束滑条会话。
 
 运行中窗口的聚焦与「显示窗口」不直接调用 Swift 方法。宿主的
 `MultitaskDockManager.bringMultitaskViewToFront(uuid:from:)` 是 Swift-only
@@ -285,9 +318,8 @@ LiveContainer main 在 `LCAppManagement.swift` 的
 容器 UUID、bundle ID 和显示名建立字典索引，`makeEntries()` 不再扫描数组。
 
 `PinnedApp` 现在只保存共享/私有标记与 `relativeBundlePath` 两项身份信息，
-显示名、bundle ID、容器和图标每次从宿主模型读取。0.1.0 生成的 pinned
-JSON 带有旧的 `displayName`、`bundleIdentifier`、`container` 字段；这些
-额外键被 Codable 忽略，旧固定项仍能解码。`PinnedApp.id` 为
+显示名、bundle ID、容器和图标每次从宿主模型读取。0.2.0 起不再提供旧版本
+pinned JSON 的兼容解码或迁移。`PinnedApp.id` 为
 `private:<relativeBundlePath>` 或 `shared:<relativeBundlePath>`，用于区分
 同一相对路径的私有/共享副本，也用于 `moreApps` 的已固定过滤。
 
@@ -302,8 +334,8 @@ JSON 带有旧的 `displayName`、`bundleIdentifier`、`container` 字段；这�
 Home 图标由同一个生成器对 `Bundle.main.bundleURL` 生成。
 
 `HostIntegration` 集中了宿主 App 列表、图标生成、`runFromObjectiveC` 启动、
-`minimizeAllWindowsWithExcept:` 和设置页注册的 selector 调用。它们在宿主
-中虽由 `@objc` 暴露，但部分没有写进 `LCUITweakHelper.h`（属于
+`minimizeAllWindowsWithExcept:`、画中画管理、PID/缩放字段以及设置页注册的
+selector 调用。它们在宿主中虽由 `@objc` 暴露，但部分没有写进 `LCUITweakHelper.h`（属于
 LiveContainer main 的 Add-on extension，见 `LCAppManagement.swift`），所以
 LCDock 把这些调用视为可检查的运行时约定，并在启动前由
 `HostIntegration.isSupported` 检查 `apps`、`hiddenApps` 与
