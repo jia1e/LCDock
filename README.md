@@ -8,7 +8,7 @@ LCDock 是一个运行在 **LiveContainer 宿主进程**中的多任务 Dock 插
 LiveContainer 的虚拟多任务窗口放进一个可以从屏幕左/右边缘呼出的竖向
 Dock，让 iPhone 和 iPad 上的多任务切换更顺手。
 
-> 当前版本：**0.1.1**。只支持 LiveContainer 的虚拟多任务窗口模式，不改变
+> 当前版本：**0.2.0**。只支持 LiveContainer 的虚拟多任务窗口模式，不改变
 > LiveContainer 本体，也不需要给 LiveContainer 打补丁。
 
 ## 功能
@@ -31,6 +31,8 @@ Dock，让 iPhone 和 iPad 上的多任务切换更顺手。
   App」可拖动排序或用减号移除，「更多 App」可用加号添加。右上角「清空」
   可一键清空固定项，操作前会确认。
 - **关于**：LCDock 设置页底部会显示版本号、GitHub 仓库入口和开源协议。
+- **本地化**：界面文案集中在 String Catalog（`Localizable.xcstrings`），
+  目前提供 English 和简体中文，语言由宿主实际使用的本地化决定。
 
 ## 环境要求
 
@@ -41,21 +43,31 @@ Dock，让 iPhone 和 iPad 上的多任务切换更顺手。
 ## 安装
 
 1. 从 [Releases](https://github.com/jia1e/LCDock/releases) 下载最新版本的
-   `LCDock.dylib` 和 `SHA256SUMS`。
+   `LCDock.framework.zip` 和 `SHA256SUMS`。
 2. 在下载目录校验文件（可选）：
 
    ```sh
    shasum -a 256 -c SHA256SUMS
    ```
 
-3. 把 `LCDock.dylib` 放进 LiveContainer 的 `Tweaks/UIAddOns/` 目录。
-4. 确认 LiveContainer 的 UI Add-ons 功能已开启，然后完全退出并重新打开
-   LiveContainer。
-5. 进入 LiveContainer 的 `设置 → Add-ons → LCDock`，启用插件，再进入
-   同一行的 LCDock 设置页。
+3. 解压得到 `LCDock.framework` 目录：
 
-> 如果 LiveContainer 的设置名称略有不同，请在 Add-ons 页面找
-> `LCDock` 这一项。
+   ```sh
+   unzip LCDock.framework.zip
+   ```
+
+4. 把 **整个 `LCDock.framework` 目录**放进 LiveContainer 的
+   `Tweaks/UIAddOns/` 目录。
+5. 如果之前安装过 0.1.x，请先删除旧的
+   `Tweaks/UIAddOns/LCDock.dylib`；不要同时保留旧的 `.dylib` 和新的
+   `.framework`。
+6. 确认 LiveContainer 的 UI Add-ons 功能已开启，然后完全退出并重新打开
+   LiveContainer。
+7. 进入 LiveContainer 的 `设置 → Add-ons → LCDock.framework`（部分版本显示为
+   `LCDock`），启用插件，再进入同一行的 LCDock 设置页。
+
+> 0.2.0 起发布格式改为 framework，旧版 `LCDock.dylib` 不再受支持。0.2.0
+> 也不包含旧版固定项数据的迁移兼容；从旧版本升级时请重新检查固定项和设置。
 
 ## 使用
 
@@ -131,7 +143,7 @@ xcodegen generate
 scripts/build.sh
 ```
 
-构建产物位于 `dist/LCDock.dylib` 和 `dist/SHA256SUMS`。完整的构建、交叉
+构建产物位于 `dist/LCDock.framework.zip` 和 `dist/SHA256SUMS`。完整的构建、交叉
 编译和发布流程见 [docs/BUILDING.md](docs/BUILDING.md)；实现细节见
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。每个版本的变更记录见
 [CHANGELOG.md](CHANGELOG.md)。

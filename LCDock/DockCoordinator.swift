@@ -803,14 +803,13 @@ final class DockCoordinator: NSObject {
 
     private func launchPinned(_ pin: PinnedApp, entry: DockEntry) {
         guard let app = entry.installed else {
-            showAlert(title: L10n.text("找不到这个 App", "App not found"),
-                      message: L10n.text("它可能已被卸载。请在设置里取消固定，再重新选择。",
-                                         "It may have been uninstalled. Unpin it in Settings and choose it again."))
+            showAlert(title: L10n.string(.alertAppNotFoundTitle),
+                      message: L10n.string(.alertAppNotFoundMessage))
             return
         }
         HostIntegration.launch(app.model, containerFolderName: entry.container) { [weak self] error in
             guard let error else { return }
-            self?.showAlert(title: L10n.text("无法打开 App", "Cannot open app"),
+            self?.showAlert(title: L10n.string(.alertCannotOpenTitle),
                             message: error.localizedDescription)
         }
     }
@@ -861,9 +860,8 @@ final class DockCoordinator: NSObject {
 
     private func openDataFolder(_ entry: DockEntry) {
         guard let container = entry.container, !container.isEmpty else {
-            showAlert(title: L10n.text("没有数据文件夹", "No data folder"),
-                      message: L10n.text("这个 App 尚未选择容器，先运行一次或在 App 设置里选择容器。",
-                                         "This app has no selected container yet."))
+            showAlert(title: L10n.string(.alertNoDataFolderTitle),
+                      message: L10n.string(.alertNoDataFolderMessage))
             return
         }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).last
@@ -895,7 +893,7 @@ final class DockCoordinator: NSObject {
         var top = root
         while let presented = top.presentedViewController { top = presented }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L10n.text("好", "OK"), style: .default))
+        alert.addAction(UIAlertAction(title: L10n.string(.commonOK), style: .default))
         DispatchQueue.main.async { top.present(alert, animated: true) }
     }
 }

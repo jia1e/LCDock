@@ -1,7 +1,7 @@
 # LCDock 架构与实现
 
-本文描述 LCDock 0.1.1 的实现。LCDock 是注入到 LiveContainer **宿主进程**的
-动态库，通过 Objective-C runtime 在运行时挂接 LiveContainer 已有的多任务
+本文描述 LCDock 0.2.0 的实现。LCDock 是注入到 LiveContainer **宿主进程**的
+动态 framework，通过 Objective-C runtime 在运行时挂接 LiveContainer 已有的多任务
 类和窗口控制器；它不链接 LiveContainer 的 Swift 模块，也不修改其源码。
 
 适配基线：`LiveContainer main`，`527ea7e`。本文涉及以下 LiveContainer 类或
@@ -24,6 +24,8 @@ selector 的地方，均属于未公开的内部实现：
 | `DockDrawerState.swift` | 抽屉的纯数值状态与开/合阈值 |
 | `DockMenuBuilder.swift` | Dock 图标长按菜单的结构与文案 |
 | `HostIntegration.swift` | 宿主 Add-on API 的类型化动态调用入口 |
+| `L10n.swift` | String Catalog key 与 framework bundle 查询封装 |
+| `Resources/Localizable.xcstrings` | English / 简体中文界面资源（String Catalog） |
 | `DockHandle.swift` | 边缘 Handle 的视图、点击和拖拽手势 |
 | `DockPanel.swift` | Dock 面板、Home 项、App 项、运行中 badge，以及全屏宿主控制器 |
 | `DockOverlayHost.swift` | 单窗口的根控制器：把 Handle 和面板放进同一视图层级 |
@@ -43,6 +45,11 @@ selector 的地方，均属于未公开的内部实现：
 
 `Bootstrap.m` 的 constructor 调用 `LCDockStart()`；后者在主队列上调用
 `DockCoordinator.shared.start()`。
+
+LCDock 交付为动态 `LCDock.framework`，放入 `Tweaks/UIAddOns/`。LiveContainer
+的 TweakLoader 读取 framework 的 `CFBundleExecutable`（`LCDock`）并 `dlopen`；
+framework bundle 同时携带二进制、`Info.plist` 与本地化资源。旧版裸
+`LCDock.dylib` 不再发布，也不再提供安装兼容。
 
 `start()` 先判断是否运行在 host 进程：
 
@@ -68,7 +75,7 @@ selector 的地方，均属于未公开的内部实现：
 缺少的名字写入日志并保持 inert：
 
 - manager：`shared`、`addRunningApp:appUUID:view:`、`removeRunningApp:`、
-  `isCollapsed`、`notifyDockCollapseChanged`
+  `isCollapsed`、`notifyDockCollapseChanged`、`minimizeAllWindowsWithExcept:`
 - decorated controller：`updateVerticalConstraints`、`isMaximized`、
   `navigationBar`、`appSceneVC`、`maximizeWindow`、`minimizeWindow`、
   `closeWindow`
@@ -313,7 +320,13 @@ LCDock 把这些调用视为可检查的运行时约定，并在启动前由
 - Dock：启用开关、左右侧选择；
 - 外观：图标大小（30–76）、最大高度（25%–88%）、自动收起（0.8–10s）；
 - App 入口；
-- 关于：版本、GitHub 仓库链接、AGPL-3.0 协议链接。
+- 关于：版本、GitHub 仓库链接、AGPL-3.0 协议链接（链接行不带前置图标）。
+
+外观的三个滑块采用两行布局：第一行是本地化标签和右侧数值（数值使用
+Foundation 的数字/百分比/时长格式），第二行是占满整行的 `Slider`。
+因此滑条轨道长度与语言、Dynamic Type 无关。滑块的 accessibility label
+和 value 由 `DockSliderRow` 统一设置。Dock 的 footer 只保留精简后的长按
+提示；Appearance、App、About 原先的说明 footer 已删除。
 
 `DockSettingsView` 通过一个 `UIViewControllerRepresentable` 读取附带在宿主
 `UINavigationController` 上的导航控制器。点击 App 入口会创建
@@ -331,9 +344,8 @@ LCDock 把这些调用视为可检查的运行时约定，并在启动前由
   ID，并排除 LiveContainer 宿主。
 
 右上角「清空」会先弹确认，确认后 `pinned = []`。页面 `onAppear` 时会让
-`AppCatalog` 重新读取宿主 App 列表，并清除历史遗留的 LiveContainer 固定项。
-固定行、更多 App 的名称和图标都来自当前 `LCAppModel`；已卸载的固定项
-回退显示路径名，不会丢失固定记录。
+`AppCatalog` 重新读取宿主 App 列表。固定行、更多 App 的名称和图标都来自
+当前 `LCAppModel`；已卸载的固定项回退显示路径名，不会丢失固定记录。
 
 ## 10. 偏好设置
 
@@ -352,7 +364,8 @@ LCDock 把这些调用视为可检查的运行时约定，并在启动前由
 `PinnedApp.id` 为 `private:<relativeBundlePath>` 或
 `shared:<relativeBundlePath>`。持久化内容只有 `relativeBundlePath` 和
 `isShared`；显示名、bundle ID、容器 UUID、图标均来自当前宿主模型，不在
-偏好设置中保存快照。旧版本的 pinned JSON 里多余的字段会被忽略。
+偏好设置中保存快照。0.2.0 使用合成的 `Codable` 表示，不再提供旧版本
+pinned JSON 的兼容解码或迁移逻辑。
 
 ## 11. 自动收起和失焦
 
@@ -374,3 +387,26 @@ LCDock 把这些调用视为可检查的运行时约定，并在启动前由
   这些内部实现后必须重新验证；
 - 所有 hook 都只在 host 进程、且所有要求 selector 都存在时才会安装；
 - 运行时没有自动化 UI 测试，`CI` 只负责编译与产物验证。
+
+## 13. 本地化与资源 bundle
+
+所有界面文案集中放在 `LCDock/Resources/Localizable.xcstrings`（source
+language 为 `en`，当前提供 `en` 与 `zh-Hans`）。Xcode 把它编译为 framework
+内的 `en.lproj/Localizable.strings` 和 `zh-Hans.lproj/Localizable.strings`，
+随 `LCDock.framework` 一起交付。
+
+- 代码使用 `L10n.Key` 枚举里的语义 key（如 `lcdock.settings.enable`），
+  通过 `L10n.string(_:)` 取值；key 的译文只存在于 catalog，调用点不再
+  同时写中英文两个字符串。
+- `L10n` 用 `Bundle(for: BundleToken.self)` 取得 LCDock 自己的 framework
+  bundle，再以 `Bundle.main.preferredLocalizations`（宿主实际采用的
+  localization）作为偏好，调用 `Bundle.preferredLocalizations(from:forPreferences:)`
+  从 framework 的 `en` / `zh-Hans` 资源中选择，并加载对应的 `.lproj`
+  bundle 后查表。不能用 `Bundle.main` 直接查字符串：那是 LiveContainer 宿主
+  进程的 bundle，里面没有这些 key。
+- 语言选择不再使用 `Locale.preferredLanguages` 手写 `isChinese` 判断。
+  以后增加语言只需在 string catalog 里补充对应语言，不需要改 Swift 代码。
+- `LCDock/Resources` 由 Xcode 的 Resources build phase 处理；`project.yml`
+  的 `LCDock` target 是 `framework`，所以这些资源与二进制在同一个 bundle
+  中。`scripts/build.sh` 和 CI 会检查 `en` / `zh-Hans` 的
+  `Localizable.strings` 是否真的进入了 framework。

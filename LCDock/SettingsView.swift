@@ -6,52 +6,47 @@ struct DockSettingsView: View {
     @State private var navigationController: UINavigationController?
     @State private var showAppListFallback = false
 
+    private var iconSizeValue: String {
+        prefs.iconSize.formatted(.number.precision(.fractionLength(0)))
+    }
+
+    private var maxHeightValue: String {
+        prefs.maxHeightRatio.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    private var autoHideValue: String {
+        Measurement(value: prefs.autoHideDelay, unit: UnitDuration.seconds)
+            .formatted(.measurement(width: .narrow,
+                                    numberFormatStyle: .number.precision(.fractionLength(1))))
+    }
+
     var body: some View {
         Form {
             Section {
-                Toggle(L10n.text("启用 LCDock", "Enable LCDock"), isOn: $prefs.enabled)
-                Picker(L10n.text("停靠边缘", "Edge"), selection: $prefs.side) {
-                    Text(L10n.text("左", "Left")).tag(DockSide.left)
-                    Text(L10n.text("右", "Right")).tag(DockSide.right)
+                Toggle(L10n.string(.settingsEnable), isOn: $prefs.enabled)
+                Picker(L10n.string(.settingsEdge), selection: $prefs.side) {
+                    Text(L10n.string(.settingsEdgeLeft)).tag(DockSide.left)
+                    Text(L10n.string(.settingsEdgeRight)).tag(DockSide.right)
                 }
                 .pickerStyle(.segmented)
             } header: {
-                Text(L10n.text("Dock", "Dock"))
+                Text(L10n.string(.commonDock))
             } footer: {
-                Text(L10n.text("也可以长按边缘胶囊，把它拖到另一侧；上下位置会自动保存。",
-                               "You can also long-press the edge capsule to drag it up/down or to the other edge."))
+                Text(L10n.string(.settingsEdgeFooter))
             }
 
             Section {
-                HStack {
-                    Text(L10n.text("图标大小", "Icon size"))
-                    Slider(value: $prefs.iconSize, in: 30...76, step: 1)
-                    Text("\(Int(prefs.iconSize))")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, alignment: .trailing)
-                }
-                HStack {
-                    Text(L10n.text("最大高度", "Max height"))
-                    Slider(value: $prefs.maxHeightRatio, in: 0.25...0.88, step: 0.01)
-                    Text("\(Int(prefs.maxHeightRatio * 100))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
-                }
-                HStack {
-                    Text(L10n.text("自动收起", "Auto-hide"))
-                    Slider(value: $prefs.autoHideDelay, in: 0.8...10, step: 0.1)
-                    Text(String(format: "%.1fs", prefs.autoHideDelay))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
-                }
+                DockSliderRow(title: L10n.string(.settingsIconSize),
+                              valueText: iconSizeValue,
+                              value: $prefs.iconSize, in: 30...76, step: 1)
+                DockSliderRow(title: L10n.string(.settingsMaxHeight),
+                              valueText: maxHeightValue,
+                              value: $prefs.maxHeightRatio, in: 0.25...0.88, step: 0.01)
+                DockSliderRow(title: L10n.string(.settingsAutoHide),
+                              valueText: autoHideValue,
+                              value: $prefs.autoHideDelay, in: 0.8...10, step: 0.1)
             } header: {
-                Text(L10n.text("外观", "Appearance"))
-            } footer: {
-                Text(L10n.text("内容超过最大高度时，Dock 内部可以滚动。",
-                               "When the icons exceed the maximum height, the dock scrolls."))
+                Text(L10n.string(.settingsAppearance))
             }
 
             // The App list lives on its own page, entered at the same
@@ -61,23 +56,21 @@ struct DockSettingsView: View {
                     openAppList()
                 } label: {
                     HStack(spacing: 12) {
-                        Label(L10n.text("App", "App"), systemImage: "square.grid.2x2")
+                        Text(L10n.string(.commonApp))
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
-            } footer: {
-                Text(L10n.text("管理固定的 App 和更多 App。",
-                               "Manage pinned apps and more apps."))
             }
 
             Section {
                 HStack {
-                    Text(L10n.text("版本", "Version"))
+                    Text(L10n.string(.settingsVersion))
                     Spacer()
                     Text(DockInfo.version)
                         .monospacedDigit()
@@ -85,14 +78,14 @@ struct DockSettingsView: View {
                 }
                 Link(destination: DockInfo.repositoryURL) {
                     HStack(spacing: 12) {
-                        Label(L10n.text("GitHub 仓库", "GitHub Repository"),
-                              systemImage: "chevron.left.forwardslash.chevron.right")
+                        Text(L10n.string(.settingsRepository))
                         Spacer()
                         Text(DockInfo.repositoryName)
                             .foregroundStyle(.secondary)
                         Image(systemName: "arrow.up.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
@@ -100,23 +93,21 @@ struct DockSettingsView: View {
                 .foregroundStyle(.primary)
                 Link(destination: DockInfo.licenseURL) {
                     HStack(spacing: 12) {
-                        Label(L10n.text("开源协议", "License"), systemImage: "doc.text")
+                        Text(L10n.string(.settingsLicense))
                         Spacer()
                         Text("AGPL-3.0")
                             .foregroundStyle(.secondary)
                         Image(systemName: "arrow.up.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
             } header: {
-                Text(L10n.text("关于", "About"))
-            } footer: {
-                Text(L10n.text("LCDock 是 LiveContainer 的一个独立 UI Add-on。",
-                               "LCDock is an independent UI add-on for LiveContainer."))
+                Text(L10n.string(.settingsAbout))
             }
         }
         .navigationTitle("LCDock")
@@ -145,6 +136,45 @@ struct DockSettingsView: View {
         host.title = "App"
         host.navigationItem.largeTitleDisplayMode = .never
         navigationController.pushViewController(host, animated: true)
+    }
+}
+
+/// A settings slider whose label and value share the first line; the
+/// slider gets the full row width on the second line.  The track width is
+/// therefore independent of the localized label and value lengths.
+private struct DockSliderRow: View {
+    let title: String
+    let valueText: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    init(title: String, valueText: String, value: Binding<Double>,
+         in range: ClosedRange<Double>, step: Double) {
+        self.title = title
+        self.valueText = valueText
+        self._value = value
+        self.range = range
+        self.step = step
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                Spacer(minLength: 8)
+                Text(valueText)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityHidden(true)
+
+            Slider(value: $value, in: range, step: step)
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text(valueText))
+        }
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

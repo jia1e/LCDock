@@ -7,35 +7,11 @@ struct PinnedApp: Codable, Hashable, Identifiable {
     /// Shared and private installations can have the same relative path.
     let isShared: Bool
 
-    /// Stable pin identity.  It is not persisted directly; decoding the old
-    /// v0.1.0 JSON (which also contained displayName/bundleIdentifier/container)
-    /// still succeeds because unknown keys are ignored.
+    /// Stable pin identity derived from the two persisted fields.
     var id: String { "\(isShared ? "shared" : "private"):\(relativeBundlePath)" }
 
     var fallbackTitle: String {
         (relativeBundlePath as NSString).deletingPathExtension
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case relativeBundlePath
-        case isShared
-    }
-
-    init(relativeBundlePath: String, isShared: Bool) {
-        self.relativeBundlePath = relativeBundlePath
-        self.isShared = isShared
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        relativeBundlePath = try container.decode(String.self, forKey: .relativeBundlePath)
-        isShared = try container.decodeIfPresent(Bool.self, forKey: .isShared) ?? false
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(relativeBundlePath, forKey: .relativeBundlePath)
-        try container.encode(isShared, forKey: .isShared)
     }
 }
 
@@ -45,7 +21,8 @@ enum DockSide: String, Codable {
 }
 
 /// Persistent state owned by LCDock.  Kept in UserDefaults.standard under a
-/// private prefix; the host's own settings remain untouched.
+/// private prefix; the host's own settings remain untouched.  Pins use the
+/// synthesized Codable representation; no older snapshot migration is provided.
 final class DockPreferences: ObservableObject {
     static let shared = DockPreferences()
 

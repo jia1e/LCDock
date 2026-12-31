@@ -60,9 +60,8 @@ final class DockHandleController: UIViewController {
         root.onTouchDown = { [weak self] in self?.highlightForTap() }
         root.isAccessibilityElement = true
         root.accessibilityTraits = .button
-        root.accessibilityLabel = L10n.text("显示 Dock", "Show Dock")
-        root.accessibilityHint = L10n.text("向内拖动打开 Dock；从 Dock 内向外拖动收起；长按可改变位置",
-                                            "Drag inward to open the dock, drag outward to close it; long-press to reposition")
+        root.accessibilityLabel = L10n.string(.handleAccessibilityLabel)
+        root.accessibilityHint = L10n.string(.handleAccessibilityHint)
         view = root
     }
 

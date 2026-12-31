@@ -8,10 +8,10 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.1"
+    MARKETING_VERSION: "0.2.0"
 targets:
   LCDock:
-    type: library.dynamic
+    type: framework
     platform: iOS
     deploymentTarget: "16.0"
     sources:
@@ -31,9 +31,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         SUPPORTS_MACCATALYST: "NO"
-        OTHER_LDFLAGS: "-Wl,-adhoc_codesign"
   # Dummy host: exists only so xtool's iOS build can produce the
-  # dynamic helper on non-macOS build hosts.  It is not a deliverable.
+  # framework on non-macOS build hosts.  It is not a deliverable.
   LCDockBuildHost:
     type: application
     platform: iOS
@@ -42,6 +41,7 @@ targets:
       - path: LCDockBuildHost
     dependencies:
       - target: LCDock
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zhang.lcdock.buildhost

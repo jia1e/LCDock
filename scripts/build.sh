@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the arm64 iOS dylib with a normal Xcode installation.
+# Build the arm64 iOS framework with a normal Xcode installation.
 # (The checked-in LCDock.xcodeproj is generated from project.yml.)
 set -euo pipefail
 
@@ -21,13 +21,29 @@ xcodebuild \
     CODE_SIGNING_REQUIRED=NO \
     build
 
-DYLIB="$(find "$DERIVED/Build/Products" -maxdepth 2 -name LCDock.dylib | head -n 1)"
-if [[ -z "$DYLIB" ]]; then
-    echo "LCDock.dylib not found under $DERIVED/Build/Products" >&2
+FRAMEWORK="$(find "$DERIVED/Build/Products" -maxdepth 2 -type d -name LCDock.framework | head -n 1)"
+if [[ -z "$FRAMEWORK" ]]; then
+    echo "LCDock.framework not found under $DERIVED/Build/Products" >&2
     exit 1
 fi
-mkdir -p "$ROOT/dist"
-cp "$DYLIB" "$ROOT/dist/LCDock.dylib"
-(cd "$ROOT/dist" && shasum -a 256 LCDock.dylib > SHA256SUMS)
-echo "Wrote $ROOT/dist/LCDock.dylib"
-echo "Wrote $ROOT/dist/SHA256SUMS"
+
+DIST="$ROOT/dist"
+mkdir -p "$DIST"
+rm -rf "$DIST/LCDock.framework"
+rm -f "$DIST/LCDock.framework.zip" "$DIST/SHA256SUMS" "$DIST/LCDock.dylib"
+cp -R "$FRAMEWORK" "$DIST/LCDock.framework"
+for language in en zh-Hans; do
+    if [[ ! -f "$DIST/LCDock.framework/$language.lproj/Localizable.strings" ]]; then
+        echo "Missing $language localization in LCDock.framework" >&2
+        exit 1
+    fi
+done
+xattr -cr "$DIST/LCDock.framework"
+codesign --force --sign - "$DIST/LCDock.framework"
+
+# A release asset must be a single file; zip the framework bundle.
+ditto -c -k --keepParent "$DIST/LCDock.framework" "$DIST/LCDock.framework.zip"
+(cd "$DIST" && shasum -a 256 LCDock.framework.zip > SHA256SUMS)
+echo "Wrote $DIST/LCDock.framework"
+echo "Wrote $DIST/LCDock.framework.zip"
+echo "Wrote $DIST/SHA256SUMS"
