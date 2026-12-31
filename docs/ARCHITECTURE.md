@@ -1,6 +1,6 @@
 # LCDock 架构与实现
 
-本文描述 LCDock 0.2.0 的实现。LCDock 是注入到 LiveContainer **宿主进程**的
+本文描述 LCDock 0.2.1 的实现。LCDock 是注入到 LiveContainer **宿主进程**的
 动态 framework，通过 Objective-C runtime 在运行时挂接 LiveContainer 已有的多任务
 类和窗口控制器；它不链接 LiveContainer 的 Swift 模块，也不修改其源码。
 

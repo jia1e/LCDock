@@ -8,7 +8,7 @@ LCDock 是一个运行在 **LiveContainer 宿主进程**中的多任务 Dock 插
 LiveContainer 的虚拟多任务窗口放进一个可以从屏幕左/右边缘呼出的竖向
 Dock，让 iPhone 和 iPad 上的多任务切换更顺手。
 
-> 当前版本：**0.2.0**。只支持 LiveContainer 的虚拟多任务窗口模式，不改变
+> 当前版本：**0.2.1**。只支持 LiveContainer 的虚拟多任务窗口模式，不改变
 > LiveContainer 本体，也不需要给 LiveContainer 打补丁。
 
 ## 功能

@@ -87,8 +87,8 @@ ditto -c -k --keepParent dist/LCDock.framework dist/LCDock.framework.zip
 4. 创建带注释的 tag 并推送：
 
    ```sh
-   git tag -a v0.2.0 -m "LCDock v0.2.0"
-   git push origin v0.2.0
+   git tag -a v0.2.1 -m "LCDock v0.2.1"
+   git push origin v0.2.1
    ```
 
 5. 等待 Release workflow 完成，在 GitHub Releases 检查附件：
