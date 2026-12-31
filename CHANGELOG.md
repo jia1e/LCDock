@@ -5,6 +5,8 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
 ### Breaking changes
 
 - LCDock now ships as a dynamic `LCDock.framework` bundle instead of a
@@ -26,7 +28,8 @@ follow Semantic Versioning.
 - Settings sliders now put the label and localized value on the first line and
   a full-width slider on the second line, so their track lengths no longer vary
   with translated label or value widths. About links no longer use mismatched
-  leading icons, and redundant footer text was removed.
+  leading icons, and redundant footer text was removed. The enable toggle is
+  now labelled “Enable” / “启用”.
 
 ## [0.1.1] - 2026-12-30
 
