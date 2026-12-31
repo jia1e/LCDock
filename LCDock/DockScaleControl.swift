@@ -38,6 +38,23 @@ private enum DockScalePalette {
 /// snapping to the touch position.
 private final class DockScalePillView: UIView {
     var onAccessibilityAdjust: ((CGFloat) -> Void)?
+    var onTouchBegan: (() -> Void)?
+    var onTouchEnded: (() -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        onTouchBegan?()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        onTouchEnded?()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        onTouchEnded?()
+    }
 
     override func accessibilityIncrement() {
         onAccessibilityAdjust?(0.05)
@@ -78,7 +95,7 @@ final class DockScaleControlController: UIViewController {
     private var lastStep = 100
     private var isShowing = false
     private var isDismissing = false
-    private var isAdjusting = false
+    private var isTouchActive = false
     private var isExpanded = false
     private var isPresenting = false
     private var isReadyForInteraction = false
@@ -104,6 +121,12 @@ final class DockScaleControlController: UIViewController {
         stage.accessibilityTraits = .adjustable
         stage.onAccessibilityAdjust = { [weak self] delta in
             self?.adjustForAccessibility(delta)
+        }
+        stage.onTouchBegan = { [weak self] in
+            self?.beginTouchInteraction()
+        }
+        stage.onTouchEnded = { [weak self] in
+            self?.endTouchInteraction()
         }
         stage.layer.shadowColor = DockScalePalette.shadow.cgColor
         stage.layer.shadowOpacity = 0.20
@@ -155,6 +178,10 @@ final class DockScaleControlController: UIViewController {
 
         pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.maximumNumberOfTouches = 1
+        // Keep the touch callbacks alive after the pan recognizes so touch up
+        // restores the resting size even while a drag is still being tracked.
+        pan.cancelsTouchesInView = false
+        pan.delaysTouchesBegan = false
         stage.addGestureRecognizer(pan)
 
         view.isHidden = true
@@ -176,7 +203,7 @@ final class DockScaleControlController: UIViewController {
         hideWork = nil
         isShowing = true
         isDismissing = false
-        isAdjusting = false
+        isTouchActive = false
         isExpanded = false
         isPresenting = true
         isReadyForInteraction = false
@@ -225,6 +252,7 @@ final class DockScaleControlController: UIViewController {
         isDismissing = true
         isReadyForInteraction = false
         isPresenting = false
+        isTouchActive = false
         hideWork?.cancel()
         hideWork = nil
         view.isUserInteractionEnabled = false
@@ -235,7 +263,7 @@ final class DockScaleControlController: UIViewController {
             self.view.accessibilityViewIsModal = false
             self.isShowing = false
             self.isDismissing = false
-            self.isAdjusting = false
+            self.isTouchActive = false
             self.isExpanded = false
             completion()
         }
@@ -313,41 +341,54 @@ final class DockScaleControlController: UIViewController {
             : DockScalePalette.labelLight
     }
 
-    // MARK: - Pan adjustment
+    // MARK: - Touch and pan adjustment
+
+    /// Touch down is enough to engage the control: enlarge it right away and
+    /// keep the pending slide-out from firing until the finger lifts.  Actual
+    /// value changes still use pan distance, not the touch location.
+    private func beginTouchInteraction() {
+        guard isShowing, isReadyForInteraction, !isDismissing, !isTouchActive else {
+            return
+        }
+        hideWork?.cancel()
+        hideWork = nil
+        isTouchActive = true
+        dragStartValue = currentValue
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        setExpanded(true, animated: true)
+    }
+
+    private func endTouchInteraction() {
+        guard isShowing, isTouchActive, !isDismissing else { return }
+        isTouchActive = false
+        setExpanded(false, animated: true)
+        scheduleAutoDismiss(after: Self.postDragDismissDelay)
+    }
 
     @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
         switch pan.state {
-        case .began:
-            guard isShowing, isReadyForInteraction, !isDismissing, !isAdjusting else {
-                return
-            }
-            hideWork?.cancel()
-            hideWork = nil
-            isAdjusting = true
-            dragStartValue = currentValue
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            setExpanded(true, animated: true)
-
         case .changed:
-            guard isShowing, isAdjusting, !isDismissing else { return }
+            guard isShowing, isTouchActive, !isDismissing else { return }
             let travel = max(metrics.activeSize.height - 24 * metrics.scale, 1)
             let distance = pan.translation(in: view).y
             let delta = -distance / travel * (Self.maximumValue - Self.minimumValue)
             applyValue(dragStartValue + delta)
 
         case .ended, .cancelled:
-            guard isShowing, isAdjusting, !isDismissing else { return }
-            isAdjusting = false
-            setExpanded(false, animated: true)
-            scheduleAutoDismiss(after: Self.postDragDismissDelay)
+            // touchesEnded normally handles this first; this fallback keeps
+            // the resting size restoration tied to the pan lifecycle too.
+            endTouchInteraction()
 
-        default:
+        case .began, .possible, .failed:
+            break
+
+        @unknown default:
             break
         }
     }
 
     private func adjustForAccessibility(_ delta: CGFloat) {
-        guard isShowing, isReadyForInteraction, !isDismissing, !isAdjusting else { return }
+        guard isShowing, isReadyForInteraction, !isDismissing, !isTouchActive else { return }
         applyValue(currentValue + delta)
         scheduleAutoDismiss(after: Self.postDragDismissDelay)
     }
@@ -371,8 +412,15 @@ final class DockScaleControlController: UIViewController {
         isExpanded = expanded
         guard isViewLoaded, !isPresenting, !isDismissing else { return }
         if animated {
-            UIView.animate(withDuration: 0.18, delay: 0,
-                           usingSpringWithDamping: 0.82, initialSpringVelocity: 0.3,
+            // A visibly under-damped spring lets the pill slightly overshoot
+            // its target, then settle.  Begin from the presentation state so a
+            // quick touch-up interrupts and reverses the enlargement smoothly.
+            let duration: TimeInterval = expanded ? 0.42 : 0.34
+            let damping: CGFloat = expanded ? 0.58 : 0.68
+            let velocity: CGFloat = expanded ? 0.32 : 0.18
+            UIView.animate(withDuration: duration, delay: 0,
+                           usingSpringWithDamping: damping,
+                           initialSpringVelocity: velocity,
                            options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.layoutPill(expanded: expanded)
             }
@@ -401,14 +449,14 @@ final class DockScaleControlController: UIViewController {
     }
 
     @objc private func outsideTapped() {
-        guard isShowing, !isDismissing, !isAdjusting else { return }
+        guard isShowing, !isDismissing, !isTouchActive else { return }
         hideWork?.cancel()
         hideWork = nil
         onDismissRequested?()
     }
 
     override func accessibilityPerformEscape() -> Bool {
-        guard isShowing, !isDismissing, !isAdjusting else { return false }
+        guard isShowing, !isDismissing, !isTouchActive else { return false }
         hideWork?.cancel()
         hideWork = nil
         onDismissRequested?()

@@ -16,6 +16,10 @@ follow Semantic Versioning.
   and expanded sizes, is draggable over its whole surface with delta-based
   movement (no thumb), shows the percentage at the top, enlarges from the
   screen-facing edge, and restarts the auto-dismiss delay after each drag.
+- Touching the slider now enlarges it immediately and pauses the dismissal
+  timer before any drag begins; lifting restores its size right away and
+  restarts the delay. The size transitions use a livelier under-damped
+  spring, and reversing mid-animation begins from the in-flight state.
 
 ## [0.2.0] - 2026-12-31
 
