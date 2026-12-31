@@ -10,19 +10,22 @@ private final class DockOverlayRootView: UIView {
     }
 }
 
-/// Hosts both the handle and the dock panel in one window.  Keeping them in
-/// the same view hierarchy makes them the same window level as each other,
-/// and lets UIKit's context-menu container sit above both (the panel's own
+/// Hosts the handle, panel and scale HUD in one window.  Keeping them in the
+/// same view hierarchy makes them the same window level as each other, and
+/// lets UIKit's context-menu container sit above them (the panel's own
 /// full-screen window used to clip the menu, while a higher-level handle
 /// window could cover it).
 final class DockOverlayRootController: UIViewController {
     let handleController: DockHandleController
     let panelHostController: DockPanelHostController
+    let scaleController: DockScaleControlController
 
     init(handleController: DockHandleController,
-         panelHostController: DockPanelHostController) {
+         panelHostController: DockPanelHostController,
+         scaleController: DockScaleControlController) {
         self.handleController = handleController
         self.panelHostController = panelHostController
+        self.scaleController = scaleController
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -47,10 +50,18 @@ final class DockOverlayRootController: UIViewController {
         handleController.view.frame = .zero
         root.addSubview(handleController.view)
         handleController.didMove(toParent: self)
+
+        // The scale HUD is a clear full-screen layer above both.  It stays
+        // hidden except while the scale adjustment is active.
+        addChild(scaleController)
+        scaleController.view.frame = root.bounds
+        root.addSubview(scaleController.view)
+        scaleController.didMove(toParent: self)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         panelHostController.view.frame = view.bounds
+        scaleController.view.frame = view.bounds
     }
 }

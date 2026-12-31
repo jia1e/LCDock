@@ -59,6 +59,11 @@ enum L10n {
         case menuShowWindow = "lcdock.menu.showWindow"
         case menuUnpin = "lcdock.menu.unpin"
 
+        // Window-title-style actions
+        case menuCopyPID = "lcdock.menu.copyPID"
+        case menuEnablePiP = "lcdock.menu.enablePiP"
+        case menuScale = "lcdock.menu.scale"
+
         // Edge handle
         case handleAccessibilityHint = "lcdock.handle.accessibilityHint"
         case handleAccessibilityLabel = "lcdock.handle.accessibilityLabel"

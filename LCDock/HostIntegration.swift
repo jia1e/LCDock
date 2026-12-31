@@ -117,6 +117,69 @@ enum HostIntegration {
         imp(manager, minimizeAllSelector, except)
     }
 
+    // MARK: - Running-window controls
+
+    static func isAppRunning(_ appScene: NSObject) -> Bool {
+        Runtime.bool(appScene, "isAppRunning")
+    }
+
+    static func processID(of appScene: NSObject) -> Int32? {
+        guard let number = appScene.value(forKey: "pid") as? NSNumber else { return nil }
+        let pid = number.int32Value
+        return pid > 0 ? pid : nil
+    }
+
+    private static var pictureInPictureManager: NSObject? {
+        guard let cls = NSClassFromString("PiPManager") else { return nil }
+        return Runtime.classObject(cls, "shared") as? NSObject
+    }
+
+    static func isPictureInPicture(_ appScene: NSObject) -> Bool {
+        guard let manager = pictureInPictureManager else { return false }
+        let selector = NSSelectorFromString("isPiPWithVC:")
+        guard let method = class_getInstanceMethod(type(of: manager), selector) else {
+            return false
+        }
+        typealias IsPiPIMP = @convention(c) (AnyObject, Selector, AnyObject) -> Bool
+        let imp = unsafeBitCast(method_getImplementation(method), to: IsPiPIMP.self)
+        return imp(manager, selector, appScene)
+    }
+
+    static func togglePictureInPicture(_ appScene: NSObject) {
+        guard let manager = pictureInPictureManager else { return }
+        if isPictureInPicture(appScene) {
+            _ = manager.perform(NSSelectorFromString("stopPiP"))
+            return
+        }
+        let selector = NSSelectorFromString("startPiPWithVC:")
+        guard let method = class_getInstanceMethod(type(of: manager), selector) else { return }
+        typealias StartPiPIMP = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        let imp = unsafeBitCast(method_getImplementation(method), to: StartPiPIMP.self)
+        imp(manager, selector, appScene)
+    }
+
+    static func scaleRatio(for controller: NSObject) -> CGFloat {
+        guard let number = controller.value(forKey: "scaleRatio") as? NSNumber else {
+            return 1
+        }
+        return CGFloat(number.doubleValue)
+    }
+
+    /// Drive the host's existing scale transition so it also updates the
+    /// app scene's settings and safe area, rather than only transforming
+    /// the content view.
+    static func setScale(_ ratio: CGFloat, for controller: NSObject) {
+        let selector = NSSelectorFromString("scaleSliderChanged:")
+        guard let method = class_getInstanceMethod(type(of: controller), selector) else { return }
+        let slider = UISlider(frame: .zero)
+        slider.minimumValue = 0.5
+        slider.maximumValue = 2.0
+        slider.value = Float(ratio)
+        typealias ScaleChangedIMP = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        let imp = unsafeBitCast(method_getImplementation(method), to: ScaleChangedIMP.self)
+        imp(controller, selector, slider)
+    }
+
     // MARK: - Settings page registration
 
     private static let settingsPageSelector = NSSelectorFromString("registerSettingsPage:")

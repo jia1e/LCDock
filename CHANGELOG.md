@@ -5,6 +5,15 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Running-window context menu now includes Copy PID, Enable Picture-in-Picture
+  and Scale, using the host's `PiPManager` and scale update paths.
+- Scale opens a standalone vertical Liquid Glass slider. The Dock collapses
+  and the handle becomes fully transparent while the slider slides in; it
+  enlarges on touch, does not dim the screen, and slides out before the handle
+  fades back to its default appearance.
+
 ## [0.2.0] - 2026-12-31
 
 ### Breaking changes

@@ -26,6 +26,10 @@ final class RunningWindow: NSObject {
             .takeUnretainedValue() as? NSObject
     }
 
+    var appScene: NSObject? {
+        controller?.value(forKey: "appSceneVC") as? NSObject
+    }
+
     var isHidden: Bool {
         guard let view else { return true }
         return view.isHidden || view.alpha < 0.05
@@ -33,7 +37,6 @@ final class RunningWindow: NSObject {
 
     func enrichMetadata() {
         guard let view else { return }
-        let appScene = (controller?.value(forKey: "appSceneVC") as? NSObject)
         if let bundleID = appScene?.value(forKey: "bundleId") as? String,
            !bundleID.isEmpty {
             bundleIdentifier = bundleID
