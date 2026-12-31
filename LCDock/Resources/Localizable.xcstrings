@@ -7,7 +7,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "App"
+            "value": "Apps"
           }
         },
         "zh-Hans": {
@@ -41,30 +41,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "GitHub Repository"
+            "value": "GitHub"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "GitHub 仓库"
-          }
-        }
-      }
-    },
-    "lcdock.settings.aboutFooter": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LCDock is an independent UI add-on for LiveContainer."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LCDock 是 LiveContainer 的一个独立 UI Add-on。"
+            "value": "GitHub"
           }
         }
       }
@@ -75,13 +58,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can also long-press the edge capsule to drag it up/down or to the other edge."
+            "value": "Long-press the edge handle to reposition."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "也可以长按边缘胶囊，把它拖到另一侧；上下位置会自动保存。"
+            "value": "长按边缘胶囊可拖动位置。"
           }
         }
       }
@@ -133,23 +116,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "关于"
-          }
-        }
-      }
-    },
-    "lcdock.settings.appearanceFooter": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When the icons exceed the maximum height, the dock scrolls."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内容超过最大高度时，Dock 内部可以滚动。"
           }
         }
       }
@@ -660,23 +626,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除"
-          }
-        }
-      }
-    },
-    "lcdock.settings.appFooter": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manage pinned apps and more apps."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理固定的 App 和更多 App。"
           }
         }
       }

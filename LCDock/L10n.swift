@@ -29,10 +29,7 @@ enum L10n {
 
         // Settings
         case settingsAbout = "lcdock.settings.about"
-        case settingsAboutFooter = "lcdock.settings.aboutFooter"
-        case settingsAppFooter = "lcdock.settings.appFooter"
         case settingsAppearance = "lcdock.settings.appearance"
-        case settingsAppearanceFooter = "lcdock.settings.appearanceFooter"
         case settingsAutoHide = "lcdock.settings.autoHide"
         case settingsEdge = "lcdock.settings.edge"
         case settingsEdgeFooter = "lcdock.settings.edgeFooter"

@@ -21,6 +21,13 @@ follow Semantic Versioning.
   framework bundle resolves them via Foundation, so language selection follows
   the host's actual localization instead of a manual preferred-language check.
 
+### Changed
+
+- Settings sliders now put the label and localized value on the first line and
+  a full-width slider on the second line, so their track lengths no longer vary
+  with translated label or value widths. About links no longer use mismatched
+  leading icons, and redundant footer text was removed.
+
 ## [0.1.1] - 2026-12-30
 
 ### Changed

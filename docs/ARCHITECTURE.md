@@ -320,7 +320,13 @@ LCDock 把这些调用视为可检查的运行时约定，并在启动前由
 - Dock：启用开关、左右侧选择；
 - 外观：图标大小（30–76）、最大高度（25%–88%）、自动收起（0.8–10s）；
 - App 入口；
-- 关于：版本、GitHub 仓库链接、AGPL-3.0 协议链接。
+- 关于：版本、GitHub 仓库链接、AGPL-3.0 协议链接（链接行不带前置图标）。
+
+外观的三个滑块采用两行布局：第一行是本地化标签和右侧数值（数值使用
+Foundation 的数字/百分比/时长格式），第二行是占满整行的 `Slider`。
+因此滑条轨道长度与语言、Dynamic Type 无关。滑块的 accessibility label
+和 value 由 `DockSliderRow` 统一设置。Dock 的 footer 只保留精简后的长按
+提示；Appearance、App、About 原先的说明 footer 已删除。
 
 `DockSettingsView` 通过一个 `UIViewControllerRepresentable` 读取附带在宿主
 `UINavigationController` 上的导航控制器。点击 App 入口会创建

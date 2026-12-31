@@ -6,6 +6,20 @@ struct DockSettingsView: View {
     @State private var navigationController: UINavigationController?
     @State private var showAppListFallback = false
 
+    private var iconSizeValue: String {
+        prefs.iconSize.formatted(.number.precision(.fractionLength(0)))
+    }
+
+    private var maxHeightValue: String {
+        prefs.maxHeightRatio.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    private var autoHideValue: String {
+        Measurement(value: prefs.autoHideDelay, unit: UnitDuration.seconds)
+            .formatted(.measurement(width: .narrow,
+                                    numberFormatStyle: .number.precision(.fractionLength(1))))
+    }
+
     var body: some View {
         Form {
             Section {
@@ -22,34 +36,17 @@ struct DockSettingsView: View {
             }
 
             Section {
-                HStack {
-                    Text(L10n.string(.settingsIconSize))
-                    Slider(value: $prefs.iconSize, in: 30...76, step: 1)
-                    Text("\(Int(prefs.iconSize))")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, alignment: .trailing)
-                }
-                HStack {
-                    Text(L10n.string(.settingsMaxHeight))
-                    Slider(value: $prefs.maxHeightRatio, in: 0.25...0.88, step: 0.01)
-                    Text("\(Int(prefs.maxHeightRatio * 100))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
-                }
-                HStack {
-                    Text(L10n.string(.settingsAutoHide))
-                    Slider(value: $prefs.autoHideDelay, in: 0.8...10, step: 0.1)
-                    Text(String(format: "%.1fs", prefs.autoHideDelay))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
-                }
+                DockSliderRow(title: L10n.string(.settingsIconSize),
+                              valueText: iconSizeValue,
+                              value: $prefs.iconSize, in: 30...76, step: 1)
+                DockSliderRow(title: L10n.string(.settingsMaxHeight),
+                              valueText: maxHeightValue,
+                              value: $prefs.maxHeightRatio, in: 0.25...0.88, step: 0.01)
+                DockSliderRow(title: L10n.string(.settingsAutoHide),
+                              valueText: autoHideValue,
+                              value: $prefs.autoHideDelay, in: 0.8...10, step: 0.1)
             } header: {
                 Text(L10n.string(.settingsAppearance))
-            } footer: {
-                Text(L10n.string(.settingsAppearanceFooter))
             }
 
             // The App list lives on its own page, entered at the same
@@ -59,17 +56,16 @@ struct DockSettingsView: View {
                     openAppList()
                 } label: {
                     HStack(spacing: 12) {
-                        Label(L10n.string(.commonApp), systemImage: "square.grid.2x2")
+                        Text(L10n.string(.commonApp))
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
-            } footer: {
-                Text(L10n.string(.settingsAppFooter))
             }
 
             Section {
@@ -82,14 +78,14 @@ struct DockSettingsView: View {
                 }
                 Link(destination: DockInfo.repositoryURL) {
                     HStack(spacing: 12) {
-                        Label(L10n.string(.settingsRepository),
-                              systemImage: "chevron.left.forwardslash.chevron.right")
+                        Text(L10n.string(.settingsRepository))
                         Spacer()
                         Text(DockInfo.repositoryName)
                             .foregroundStyle(.secondary)
                         Image(systemName: "arrow.up.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
@@ -97,13 +93,14 @@ struct DockSettingsView: View {
                 .foregroundStyle(.primary)
                 Link(destination: DockInfo.licenseURL) {
                     HStack(spacing: 12) {
-                        Label(L10n.string(.settingsLicense), systemImage: "doc.text")
+                        Text(L10n.string(.settingsLicense))
                         Spacer()
                         Text("AGPL-3.0")
                             .foregroundStyle(.secondary)
                         Image(systemName: "arrow.up.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
@@ -111,8 +108,6 @@ struct DockSettingsView: View {
                 .foregroundStyle(.primary)
             } header: {
                 Text(L10n.string(.settingsAbout))
-            } footer: {
-                Text(L10n.string(.settingsAboutFooter))
             }
         }
         .navigationTitle("LCDock")
@@ -141,6 +136,45 @@ struct DockSettingsView: View {
         host.title = "App"
         host.navigationItem.largeTitleDisplayMode = .never
         navigationController.pushViewController(host, animated: true)
+    }
+}
+
+/// A settings slider whose label and value share the first line; the
+/// slider gets the full row width on the second line.  The track width is
+/// therefore independent of the localized label and value lengths.
+private struct DockSliderRow: View {
+    let title: String
+    let valueText: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    init(title: String, valueText: String, value: Binding<Double>,
+         in range: ClosedRange<Double>, step: Double) {
+        self.title = title
+        self.valueText = valueText
+        self._value = value
+        self.range = range
+        self.step = step
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                Spacer(minLength: 8)
+                Text(valueText)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityHidden(true)
+
+            Slider(value: $value, in: range, step: step)
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text(valueText))
+        }
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
