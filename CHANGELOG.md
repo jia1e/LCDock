@@ -11,8 +11,11 @@ follow Semantic Versioning.
   and Scale, using the host's `PiPManager` and scale update paths.
 - Scale opens a standalone vertical Liquid Glass slider. The Dock collapses
   and the handle becomes fully transparent while the slider slides in; it
-  enlarges on touch, does not dim the screen, and slides out before the handle
-  fades back to its default appearance.
+  does not dim the screen and slides out before the handle fades back to its
+  default appearance. The pill matches the system volume HUD in its resting
+  and expanded sizes, is draggable over its whole surface with delta-based
+  movement (no thumb), shows the percentage at the top, enlarges from the
+  screen-facing edge, and restarts the auto-dismiss delay after each drag.
 
 ## [0.2.0] - 2026-12-31
 

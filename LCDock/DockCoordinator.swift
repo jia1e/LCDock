@@ -840,8 +840,10 @@ final class DockCoordinator: NSObject {
 
     private func scaleControlFrame(in scene: UIWindowScene) -> CGRect {
         let g = geometry(in: scene)
-        let size = DockScaleControlController.pillSize
-        let verticalMargin: CGFloat = 18
+        let metrics = DockScaleControlMetrics(screenSize: g.bounds.size)
+        let size = metrics.restingSize
+        let growth = (metrics.activeSize.height - size.height) / 2
+        let verticalMargin: CGFloat = 18 + growth
         let x: CGFloat = prefs.side == .left
             ? g.bounds.minX + g.safe.left + DockHandleMetrics.edgeGap
             : g.bounds.maxX - g.safe.right - DockHandleMetrics.edgeGap - size.width

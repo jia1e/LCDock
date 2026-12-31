@@ -1,40 +1,91 @@
 import UIKit
 
+/// Sizes for the standalone scale HUD.  The reference values are taken from
+/// the current iOS volume HUD on a 402pt-wide reference screen.  Scaling by
+/// the shorter screen edge makes the resting and enlarged pill keep those
+/// proportions on both phones and in landscape.
+struct DockScaleControlMetrics {
+    private static let referenceSide: CGFloat = 402
+    private static let referenceResting = CGSize(width: 48.2, height: 147.2)
+    private static let referenceActive = CGSize(width: 59.1, height: 170.1)
+
+    let scale: CGFloat
+    let restingSize: CGSize
+    let activeSize: CGSize
+
+    init(screenSize: CGSize) {
+        scale = min(screenSize.width, screenSize.height) / Self.referenceSide
+        restingSize = CGSize(width: Self.referenceResting.width * scale,
+                             height: Self.referenceResting.height * scale)
+        activeSize = CGSize(width: Self.referenceActive.width * scale,
+                            height: Self.referenceActive.height * scale)
+    }
+}
+
+private enum DockScalePalette {
+    // The system volume HUD stays dark-on-light in both interface styles.
+    static let trackTop = UIColor(white: 0.46, alpha: 0.80)
+    static let trackBottom = UIColor(white: 0.33, alpha: 0.88)
+    static let fill = UIColor(white: 0.985, alpha: 0.97)
+    static let rim = UIColor(white: 1, alpha: 0.38)
+    static let labelLight = UIColor(white: 0.985, alpha: 0.97)
+    static let labelDark = UIColor(white: 0.10, alpha: 0.86)
+    static let shadow = UIColor.black
+}
+
+/// The pill is one continuous touch and accessibility target.  There is no
+/// thumb: a pan anywhere on it adjusts the value by drag distance instead of
+/// snapping to the touch position.
+private final class DockScalePillView: UIView {
+    var onAccessibilityAdjust: ((CGFloat) -> Void)?
+
+    override func accessibilityIncrement() {
+        onAccessibilityAdjust?(0.05)
+    }
+
+    override func accessibilityDecrement() {
+        onAccessibilityAdjust?(-0.05)
+    }
+}
+
 /// The standalone vertical scale control shown after choosing "Scale" from
 /// the dock item menu.  The window is a clear full-screen hit surface with
 /// no dimming view; only the glass pill is drawn.
-///
-/// Dragging the transparent UISlider changes the host window's scale through
-/// a callback.  Touching down enlarges the HUD, and lifting schedules a short
-/// auto-dismiss so the interaction ends without requiring an outside tap.
 final class DockScaleControlController: UIViewController {
-    static let pillSize = CGSize(width: 56, height: 232)
-
     var onValueChanged: ((CGFloat) -> Void)?
     var onDismissRequested: (() -> Void)?
 
     private static let minimumValue: CGFloat = 0.5
     private static let maximumValue: CGFloat = 2.0
-    private static let activeScale: CGFloat = 1.09
     private static let initialDismissDelay: TimeInterval = 2.5
     private static let postDragDismissDelay: TimeInterval = 0.9
     private static let slideMargin: CGFloat = 24
 
     private let outsideControl = UIControl()
-    private let stage = UIView()
+    private let stage = DockScalePillView()
     private var glassView: UIVisualEffectView!
+    private let trackTintView = UIView()
+    private let trackGradient = CAGradientLayer()
     private let fillView = UIView()
     private let valueLabel = UILabel()
-    private let slider = UISlider()
+    private var pan: UIPanGestureRecognizer!
 
     private var hideWork: DispatchWorkItem?
     private var side: DockSide = .right
-    private var targetCenter: CGPoint = .zero
+    private var restingFrame: CGRect = .zero
     private var currentValue: CGFloat = 1
-    private var lastStep: Int = 100
+    private var dragStartValue: CGFloat = 1
+    private var lastStep = 100
     private var isShowing = false
     private var isDismissing = false
     private var isAdjusting = false
+    private var isExpanded = false
+    private var isPresenting = false
+    private var isReadyForInteraction = false
+
+    private var metrics: DockScaleControlMetrics {
+        DockScaleControlMetrics(screenSize: view.bounds.size)
+    }
 
     override func loadView() {
         let root = UIView(frame: .zero)
@@ -46,53 +97,65 @@ final class DockScaleControlController: UIViewController {
         outsideControl.addTarget(self, action: #selector(outsideTapped), for: .touchUpInside)
         root.addSubview(outsideControl)
 
+        stage.backgroundColor = .clear
         stage.isUserInteractionEnabled = true
-        stage.layer.shadowColor = UIColor.black.cgColor
-        stage.layer.shadowOpacity = 0.18
-        stage.layer.shadowRadius = 16
-        stage.layer.shadowOffset = CGSize(width: 0, height: 7)
+        stage.isAccessibilityElement = true
+        stage.accessibilityLabel = L10n.string(.menuScale)
+        stage.accessibilityTraits = .adjustable
+        stage.onAccessibilityAdjust = { [weak self] delta in
+            self?.adjustForAccessibility(delta)
+        }
+        stage.layer.shadowColor = DockScalePalette.shadow.cgColor
+        stage.layer.shadowOpacity = 0.20
+        stage.layer.shadowRadius = 12
+        stage.layer.shadowOffset = CGSize(width: 0, height: 5)
         root.addSubview(stage)
 
         let effect: UIVisualEffect
         if #available(iOS 26.0, *) {
             let glass = UIGlassEffect(style: .regular)
-            glass.isInteractive = true
+            glass.isInteractive = false
+            glass.tintColor = UIColor(white: 0.12, alpha: 0.32)
             effect = glass
         } else {
-            effect = UIBlurEffect(style: .systemChromeMaterial)
+            effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
         }
         glassView = UIVisualEffectView(effect: effect)
         glassView.isUserInteractionEnabled = false
         glassView.clipsToBounds = true
         glassView.layer.cornerCurve = .continuous
         glassView.layer.borderWidth = 0.8
-        glassView.layer.borderColor = UIColor.white.withAlphaComponent(0.58).cgColor
+        glassView.layer.borderColor = DockScalePalette.rim.cgColor
         stage.addSubview(glassView)
 
+        trackTintView.isUserInteractionEnabled = false
+        trackGradient.colors = [
+            DockScalePalette.trackTop.cgColor,
+            DockScalePalette.trackBottom.cgColor,
+        ]
+        trackGradient.startPoint = CGPoint(x: 0.5, y: 0)
+        trackGradient.endPoint = CGPoint(x: 0.5, y: 1)
+        trackTintView.layer.addSublayer(trackGradient)
+        glassView.contentView.addSubview(trackTintView)
+
         fillView.isUserInteractionEnabled = false
-        fillView.backgroundColor = UIColor.white.withAlphaComponent(0.93)
+        fillView.backgroundColor = DockScalePalette.fill
         glassView.contentView.addSubview(fillView)
 
         valueLabel.textAlignment = .center
-        valueLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
-        valueLabel.textColor = UIColor.black.withAlphaComponent(0.70)
+        valueLabel.textColor = DockScalePalette.labelLight
         valueLabel.adjustsFontSizeToFitWidth = true
         valueLabel.minimumScaleFactor = 0.8
         valueLabel.isAccessibilityElement = false
+        valueLabel.layer.shadowColor = UIColor.black.cgColor
+        valueLabel.layer.shadowOpacity = 0.22
+        valueLabel.layer.shadowRadius = 1
+        valueLabel.layer.shadowOffset = CGSize(width: 0, height: 0.5)
         stage.addSubview(valueLabel)
 
-        slider.minimumValue = Float(Self.minimumValue)
-        slider.maximumValue = Float(Self.maximumValue)
-        slider.isContinuous = true
-        slider.minimumTrackTintColor = .clear
-        slider.maximumTrackTintColor = .clear
-        slider.thumbTintColor = .clear
-        slider.accessibilityLabel = L10n.string(.menuScale)
-        slider.addTarget(self, action: #selector(sliderTouchDown), for: .touchDown)
-        slider.addTarget(self, action: #selector(sliderValueChanged), for: .valueChanged)
-        slider.addTarget(self, action: #selector(sliderTouchEnded),
-                         for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        stage.addSubview(slider)
+        pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        stage.addGestureRecognizer(pan)
 
         view.isHidden = true
     }
@@ -100,24 +163,9 @@ final class DockScaleControlController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         outsideControl.frame = view.bounds
-        guard isShowing else { return }
-        stage.bounds = CGRect(origin: .zero, size: Self.pillSize)
-        stage.center = targetCenter
-        glassView.frame = stage.bounds
-        glassView.layer.cornerRadius = Self.pillSize.width / 2
-        slider.bounds = CGRect(x: 0, y: 0,
-                               width: Self.pillSize.height - 28,
-                               height: Self.pillSize.width)
-        slider.center = CGPoint(x: stage.bounds.midX, y: stage.bounds.midY)
-        slider.transform = CGAffineTransform(rotationAngle: -.pi / 2)
-        valueLabel.frame = CGRect(x: 0,
-                                  y: Self.pillSize.height - 36,
-                                  width: Self.pillSize.width,
-                                  height: 18)
-        updateFillFrame()
-        stage.layer.shadowPath = UIBezierPath(
-            roundedRect: stage.bounds,
-            cornerRadius: Self.pillSize.width / 2).cgPath
+        if isShowing, !isPresenting, !isDismissing {
+            layoutPill(expanded: isExpanded)
+        }
     }
 
     // MARK: - Presentation
@@ -129,45 +177,44 @@ final class DockScaleControlController: UIViewController {
         isShowing = true
         isDismissing = false
         isAdjusting = false
+        isExpanded = false
+        isPresenting = true
+        isReadyForInteraction = false
         self.side = side
-        targetCenter = CGPoint(x: frame.midX, y: frame.midY)
+        restingFrame = frame
         currentValue = min(max(value, Self.minimumValue), Self.maximumValue)
         lastStep = Int((currentValue * 100).rounded())
-        slider.value = Float(currentValue)
-        slider.isEnabled = false
+
         view.isHidden = false
         view.isUserInteractionEnabled = true
         view.accessibilityViewIsModal = true
-        updateValueDisplay()
-
-        // -viewDidLayoutSubviews normally ran while this view was hidden.
-        // Force the pill's first real layout before computing its offscreen
-        // starting position.
         view.setNeedsLayout()
         view.layoutIfNeeded()
-        let translation = offscreenTranslation()
-        stage.transform = CGAffineTransform(translationX: translation, y: 0)
-            .scaledBy(x: 0.96, y: 0.96)
+        layoutPill(expanded: false)
+        updateValueDisplay()
+
+        stage.transform = CGAffineTransform(translationX: offscreenTranslation(), y: 0)
         UIView.animate(withDuration: 0.32, delay: 0,
                        usingSpringWithDamping: 0.84, initialSpringVelocity: 0.45,
                        options: [.allowUserInteraction, .beginFromCurrentState]) {
             self.stage.transform = .identity
         } completion: { [weak self] _ in
-            guard let self, self.isShowing, !self.isDismissing else { return }
-            self.slider.isEnabled = true
+            guard let self, self.isShowing, self.isPresenting, !self.isDismissing else { return }
+            self.isPresenting = false
+            self.isReadyForInteraction = true
             self.scheduleAutoDismiss(after: Self.initialDismissDelay)
-            UIAccessibility.post(notification: .screenChanged, argument: self.slider)
+            UIAccessibility.post(notification: .screenChanged, argument: self.stage)
         }
     }
 
-    /// Update the final position after rotation or a scene size change.
+    /// Update the resting position after rotation or a scene size change.  If
+    /// the pill is expanded, it stays anchored to the same edge while resizing.
     func updateLayout(frame: CGRect, side: DockSide) {
         guard isShowing else { return }
         self.side = side
-        targetCenter = CGPoint(x: frame.midX, y: frame.midY)
-        guard !isDismissing else { return }
-        stage.center = targetCenter
-        view.setNeedsLayout()
+        restingFrame = frame
+        guard !isPresenting, !isDismissing else { return }
+        layoutPill(expanded: isExpanded)
     }
 
     func dismiss(animated: Bool, completion: @escaping () -> Void) {
@@ -176,6 +223,8 @@ final class DockScaleControlController: UIViewController {
             return
         }
         isDismissing = true
+        isReadyForInteraction = false
+        isPresenting = false
         hideWork?.cancel()
         hideWork = nil
         view.isUserInteractionEnabled = false
@@ -187,6 +236,7 @@ final class DockScaleControlController: UIViewController {
             self.isShowing = false
             self.isDismissing = false
             self.isAdjusting = false
+            self.isExpanded = false
             completion()
         }
         if animated {
@@ -194,43 +244,119 @@ final class DockScaleControlController: UIViewController {
             UIView.animate(withDuration: 0.22, delay: 0,
                            options: [.curveEaseIn, .beginFromCurrentState]) {
                 self.stage.transform = CGAffineTransform(translationX: translation, y: 0)
-                    .scaledBy(x: 0.96, y: 0.96)
             } completion: { _ in finish() }
         } else {
             finish()
         }
     }
 
+    /// Horizontal translation that puts the whole pill just outside its edge.
     private func offscreenTranslation() -> CGFloat {
-        let halfWidth = Self.pillSize.width / 2
+        let halfWidth = stage.bounds.width / 2
         if side == .left {
-            // Fully off the left edge, not just off the safe area.
             return -Self.slideMargin - halfWidth - stage.center.x
         }
-        // Fully off the right edge.
         return view.bounds.width + Self.slideMargin + halfWidth - stage.center.x
     }
 
-    // MARK: - Slider tracking
+    // MARK: - Geometry and appearance
 
-    @objc private func sliderTouchDown() {
-        guard isShowing, !isDismissing else { return }
-        hideWork?.cancel()
-        hideWork = nil
-        isAdjusting = true
-        animateStage(active: true)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    /// The enlarged pill keeps the screen-facing edge fixed: the left edge for
+    /// a left-side dock, mirroring to the right edge on a right-side dock.
+    private func targetFrame(expanded: Bool) -> CGRect {
+        let size = expanded ? metrics.activeSize : metrics.restingSize
+        let rest = restingFrame
+        let x: CGFloat
+        switch side {
+        case .left: x = rest.minX
+        case .right: x = rest.maxX - size.width
+        }
+        return CGRect(x: x, y: rest.midY - size.height / 2,
+                      width: size.width, height: size.height)
     }
 
-    @objc private func sliderValueChanged() {
-        guard isShowing, !isDismissing else { return }
-        let raw = CGFloat(slider.value)
-        let stepped = min(max((raw * 100).rounded() / 100, Self.minimumValue),
-                          Self.maximumValue)
-        currentValue = stepped
-        if slider.value != Float(stepped) {
-            slider.value = Float(stepped)
+    private func layoutPill(expanded: Bool) {
+        let frame = targetFrame(expanded: expanded)
+        let size = frame.size
+        stage.bounds = CGRect(origin: .zero, size: size)
+        stage.center = CGPoint(x: frame.midX, y: frame.midY)
+
+        glassView.frame = stage.bounds
+        glassView.layer.cornerRadius = size.width / 2
+        stage.layer.shadowPath = UIBezierPath(roundedRect: stage.bounds,
+                                              cornerRadius: size.width / 2).cgPath
+        trackTintView.frame = stage.bounds
+        trackGradient.frame = trackTintView.bounds
+
+        let scale = metrics.scale
+        valueLabel.font = .monospacedDigitSystemFont(ofSize: 14 * scale, weight: .semibold)
+        valueLabel.frame = CGRect(x: 0, y: 10 * scale,
+                                  width: size.width, height: 20 * scale)
+        updateFillFrame()
+    }
+
+    private func updateFillFrame() {
+        guard isViewLoaded else { return }
+        let size = stage.bounds.size
+        guard size.height > 0, size.width > 0 else { return }
+        let range = Self.maximumValue - Self.minimumValue
+        let fraction = min(max((currentValue - Self.minimumValue) / range, 0), 1)
+        let fillHeight = size.height * fraction
+        let fillTop = size.height - fillHeight
+        fillView.frame = CGRect(x: 0, y: fillTop, width: size.width, height: fillHeight)
+
+        // Above the fill the value reads light.  When a high scale brings
+        // the near-white fill behind most of the top label, flip to dark text.
+        let coveredThreshold = valueLabel.frame.minY + valueLabel.frame.height * 0.30
+        valueLabel.textColor = fillTop <= coveredThreshold
+            ? DockScalePalette.labelDark
+            : DockScalePalette.labelLight
+    }
+
+    // MARK: - Pan adjustment
+
+    @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began:
+            guard isShowing, isReadyForInteraction, !isDismissing, !isAdjusting else {
+                return
+            }
+            hideWork?.cancel()
+            hideWork = nil
+            isAdjusting = true
+            dragStartValue = currentValue
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            setExpanded(true, animated: true)
+
+        case .changed:
+            guard isShowing, isAdjusting, !isDismissing else { return }
+            let travel = max(metrics.activeSize.height - 24 * metrics.scale, 1)
+            let distance = pan.translation(in: view).y
+            let delta = -distance / travel * (Self.maximumValue - Self.minimumValue)
+            applyValue(dragStartValue + delta)
+
+        case .ended, .cancelled:
+            guard isShowing, isAdjusting, !isDismissing else { return }
+            isAdjusting = false
+            setExpanded(false, animated: true)
+            scheduleAutoDismiss(after: Self.postDragDismissDelay)
+
+        default:
+            break
         }
+    }
+
+    private func adjustForAccessibility(_ delta: CGFloat) {
+        guard isShowing, isReadyForInteraction, !isDismissing, !isAdjusting else { return }
+        applyValue(currentValue + delta)
+        scheduleAutoDismiss(after: Self.postDragDismissDelay)
+    }
+
+    private func applyValue(_ proposed: CGFloat) {
+        let value = min(max(proposed, Self.minimumValue), Self.maximumValue)
+        let stepped = (value * 100).rounded() / 100
+        guard stepped != currentValue else { return }
+        currentValue = stepped
         updateValueDisplay()
         onValueChanged?(stepped)
 
@@ -239,46 +365,30 @@ final class DockScaleControlController: UIViewController {
             UISelectionFeedbackGenerator().selectionChanged()
         }
         lastStep = step
-
-        // VoiceOver adjustments do not send touchDown/touchUp.
-        if !isAdjusting {
-            scheduleAutoDismiss(after: Self.postDragDismissDelay)
-        }
     }
 
-    @objc private func sliderTouchEnded() {
-        guard isShowing, !isDismissing else { return }
-        isAdjusting = false
-        animateStage(active: false)
-        scheduleAutoDismiss(after: Self.postDragDismissDelay)
-    }
-
-    private func animateStage(active: Bool) {
-        let scale = active ? Self.activeScale : 1
-        UIView.animate(withDuration: active ? 0.16 : 0.20, delay: 0,
-                       usingSpringWithDamping: active ? 0.78 : 0.92,
-                       initialSpringVelocity: 0.4,
-                       options: [.allowUserInteraction, .beginFromCurrentState]) {
-            self.stage.transform = CGAffineTransform(scaleX: scale, y: scale)
+    private func setExpanded(_ expanded: Bool, animated: Bool) {
+        isExpanded = expanded
+        guard isViewLoaded, !isPresenting, !isDismissing else { return }
+        if animated {
+            UIView.animate(withDuration: 0.18, delay: 0,
+                           usingSpringWithDamping: 0.82, initialSpringVelocity: 0.3,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.layoutPill(expanded: expanded)
+            }
+        } else {
+            layoutPill(expanded: expanded)
         }
     }
 
     private func updateValueDisplay() {
         let percent = "\(Int((currentValue * 100).rounded()))%"
         valueLabel.text = percent
-        slider.accessibilityValue = percent
+        stage.accessibilityValue = percent
         updateFillFrame()
     }
 
-    private func updateFillFrame() {
-        guard isViewLoaded else { return }
-        let total = max(Self.maximumValue - Self.minimumValue, 0.0001)
-        let fraction = min(max((currentValue - Self.minimumValue) / total, 0), 1)
-        let pathHeight = Self.pillSize.height
-        let fillHeight = ceil(pathHeight * fraction)
-        fillView.frame = CGRect(x: 0, y: pathHeight - fillHeight,
-                                width: Self.pillSize.width, height: fillHeight)
-    }
+    // MARK: - Dismissal
 
     private func scheduleAutoDismiss(after delay: TimeInterval) {
         hideWork?.cancel()
@@ -291,14 +401,14 @@ final class DockScaleControlController: UIViewController {
     }
 
     @objc private func outsideTapped() {
-        guard isShowing, !isDismissing else { return }
+        guard isShowing, !isDismissing, !isAdjusting else { return }
         hideWork?.cancel()
         hideWork = nil
         onDismissRequested?()
     }
 
     override func accessibilityPerformEscape() -> Bool {
-        guard isShowing, !isDismissing else { return false }
+        guard isShowing, !isDismissing, !isAdjusting else { return false }
         hideWork?.cancel()
         hideWork = nil
         onDismissRequested?()
