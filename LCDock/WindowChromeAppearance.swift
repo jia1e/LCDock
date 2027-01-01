@@ -11,6 +11,9 @@ import UIKit
 ///   corners, so a shadow cannot live on that layer directly.  We mirror each
 ///   decorated window with a non-interactive layer just below the window and
 ///   give the frontmost visible window the larger, focused shadow.
+/// * A passive gesture recognizer on the window host raises a background
+///   window when a touch reaches any visible part of it, even when the app's
+///   own view hierarchy consumes the touch.
 ///
 /// All modifications stay inside LiveContainer's runtime view hierarchy.  No
 /// host source is changed.
@@ -73,6 +76,26 @@ final class WindowChromeAppearance: NSObject {
         }
     }
 
+    /// A passive touch observer installed on `windowHostingView`.
+    ///
+    /// The host's own `DecoratedAppSceneViewController.touchesBegan` only sees
+    /// touches that are not consumed by the app's view hierarchy (there is a
+    /// FIXME about this in LiveContainer).  Recognizers are delivered every
+    /// touch regardless of whether a descendant consumes it.  This recognizer
+    /// reports the touch and fails immediately, leaving the original hit view
+    /// and all app gestures untouched.
+    private final class WindowRaiseTouchObserver: UIGestureRecognizer {
+        var onTouchBegan: ((UIView) -> Void)?
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            super.touchesBegan(touches, with: event)
+            if let view = touches.first?.view {
+                onTouchBegan?(view)
+            }
+            state = .failed
+        }
+    }
+
     private final class DisplayLinkProxy: NSObject {
         weak var owner: WindowChromeAppearance?
 
@@ -84,6 +107,7 @@ final class WindowChromeAppearance: NSObject {
     private weak var hostView: UIView?
     private var records: [ObjectIdentifier: WindowRecord] = [:]
     private var displayLink: CADisplayLink?
+    private var raiseTouchObserver: WindowRaiseTouchObserver?
     private let linkProxy = DisplayLinkProxy()
     private var isForeground: Bool
 
@@ -107,8 +131,45 @@ final class WindowChromeAppearance: NSObject {
         if hostView !== host {
             removeAllRecords()
             hostView = host
+            installRaiseTouchObserver(on: host)
         }
         refresh()
+    }
+
+    /// Raise the decorated window that owns a touched subview.  Runs at touch
+    /// down, before the app's own gesture recognizers act, so tapping a visible
+    /// part of a background window focuses it without requiring a hit outside
+    /// the app's content.
+    private func installRaiseTouchObserver(on host: UIView) {
+        if let old = raiseTouchObserver {
+            old.view?.removeGestureRecognizer(old)
+        }
+        let observer = WindowRaiseTouchObserver(target: nil, action: nil)
+        observer.cancelsTouchesInView = false
+        observer.delaysTouchesBegan = false
+        observer.delaysTouchesEnded = false
+        observer.onTouchBegan = { [weak self] hitView in
+            self?.raiseWindow(containing: hitView)
+        }
+        host.addGestureRecognizer(observer)
+        raiseTouchObserver = observer
+    }
+
+    private func raiseWindow(containing hitView: UIView) {
+        guard let host = hostView, hitView !== host else { return }
+
+        var candidate: UIView? = hitView
+        while let view = candidate, view !== host {
+            if view.superview === host {
+                guard WindowChrome.controller(of: view) != nil else { return }
+                if host.subviews.last !== view {
+                    host.bringSubviewToFront(view)
+                    refresh()
+                }
+                return
+            }
+            candidate = view.superview
+        }
     }
 
     /// Reconcile immediately (used after adding a window and on app activation).
