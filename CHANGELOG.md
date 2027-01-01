@@ -5,6 +5,15 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Window chrome now follows interface-style changes on existing windows by
+  re-resolving LiveContainer's dynamic border color for each window's current
+  traits.
+- Visible, non-maximized LiveContainer windows get macOS-style shadows. The
+  frontmost visible window receives the larger focused shadow, with animated
+  focus transitions, while other windows keep a smaller shadow.
+
 ## [0.2.1] - 2026-12-31
 
 ### Added

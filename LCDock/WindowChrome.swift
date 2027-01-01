@@ -66,6 +66,13 @@ enum WindowChrome {
               let navigationBar = controller.value(forKey: "navigationBar") as? UIView
         else { return }
 
+        // Reconcile the window's border and shadow alongside every chrome
+        // update.  A host view may be moved between superviews during restore;
+        // attach(to:) resets its records when the host changes.
+        if let host = root.superview {
+            WindowChromeAppearance.shared.attach(to: host)
+        }
+
         navigationBar.isHidden = true
         navigationBar.alpha = 0
 
@@ -93,12 +100,20 @@ enum WindowChrome {
     }
 
     static func enforce(onControllerOf view: UIView?) {
-        guard let view, view.responds(to: NSSelectorFromString("_viewDelegate")),
-              let controller = view.perform(NSSelectorFromString("_viewDelegate"))?
-                  .takeUnretainedValue() as? NSObject
-        else { return }
+        guard let view, let controller = controller(of: view) else { return }
         enforce(controller)
         installTopDrag(controller: controller)
+    }
+
+    /// LiveContainer does not expose its decorated controller type in a header,
+    /// but its window views keep it as `_viewDelegate`.  This is the single
+    /// lookup used by the chrome hooks and the appearance synchronizer.
+    static func controller(of view: UIView) -> NSObject? {
+        let selector = NSSelectorFromString("_viewDelegate")
+        guard view.responds(to: selector),
+              let value = view.perform(selector)?.takeUnretainedValue() as? NSObject
+        else { return nil }
+        return value
     }
 
     /// The title bar used to be the window's drag surface.  When it is
@@ -106,10 +121,7 @@ enum WindowChrome {
     /// possible.  It is not a bar: no chrome, no text, no blocking when
     /// the window is maximized.
     static func installTopDrag(onControllerOf view: UIView?) {
-        guard let view, view.responds(to: NSSelectorFromString("_viewDelegate")),
-              let controller = view.perform(NSSelectorFromString("_viewDelegate"))?
-                  .takeUnretainedValue() as? NSObject
-        else { return }
+        guard let view, let controller = controller(of: view) else { return }
         installTopDrag(controller: controller)
     }
 

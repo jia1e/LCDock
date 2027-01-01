@@ -32,6 +32,7 @@ selector 的地方，均属于未公开的内部实现：
 | `DockOverlayHost.swift` | 单窗口的根控制器：把 Handle 和面板放进同一视图层级 |
 | `DockOverlayWindow.swift` | 不抢 key window 的 overlay `UIWindow` 和触摸穿透 |
 | `WindowChrome.swift` | LiveContainer 多任务窗口的 runtime hook 和 chrome 调整 |
+| `WindowChromeAppearance.swift` | 窗口描边随 trait 刷新与聚焦感知的窗口阴影 |
 | `RunningRegistry.swift` | 内存中的运行窗口表和状态查询 |
 | `AppCatalog.swift` | 从宿主 App 模型建目录、索引和快照字段 |
 | `Preferences.swift` | 偏好设置与只保存身份的最小 `PinnedApp` |
@@ -126,6 +127,36 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 - 因为 `maximizeWindow` 退出最大化时会在动画完成回调里才把
   `isMaximized` 置回 `false`，`schedulePostTransitionRefresh` 会在 0.36s
   后重新调用 `updateVerticalConstraints` 并再执行一次 `enforce`。
+
+### 窗口描边与阴影
+
+`WindowChrome.enforce` 同时把窗口根视图的 `superview`（宿主
+`windowHostingView`）交给 `WindowChromeAppearance`：
+
+- LC 只在创建窗口时给 `layer.borderColor` 赋一次
+  `secondarySystemBackground.CGColor`，CGColor 是当时的快照。LCDock 为每个
+  窗口注册界面风格 trait 变化（iOS 17+ `registerForTraitChanges`；旧系统
+  依靠同步时比较 `userInterfaceStyle`），并用该窗口当前 trait 重新解析
+  `UIColor.secondarySystemBackground`，只更新颜色、不改变宿主设置的
+  `borderWidth`。
+- 窗口根 layer 有圆角和 `masksToBounds`，不能直接放阴影。LCDock 为每个
+  窗口在宿主 layer 中紧贴其窗口 layer 下方插入一个非交互的 `CALayer`
+  容器；不往 `windowHostingView.subviews` 增加视图，避免破坏宿主用
+  `subviews.lastObject` 判断最前窗口的逻辑。
+- 阴影 `shadowPath` 使用窗口的圆角矩形，容器每帧从窗口 layer 的
+  presentation 状态同步 bounds、position、transform 与 opacity，因此拖动、
+  缩放、最大化/最小化和聚焦回弹动画中阴影都跟手。没有窗口时停止共享
+  `CADisplayLink`，App 进入后台时暂停。
+- **聚焦窗口**取 `windowHostingView` 中最后（最顶层）的可见窗口：
+  `!isHidden && alpha >= 0.05`。宿主也通过 `subviews` 顺序判断最前窗口
+  （状态栏转发直接取 `lastObject`）。最大化的可见窗口仍参与聚焦排序，但
+  最大化、隐藏和 PiP 窗口不显示阴影。
+- 聚焦窗口用较大阴影（半径 24pt、偏移 y=10pt、黑色不透明度 0.30），其他
+  可见的非最大化窗口用较小阴影（半径 10pt、偏移 y=4pt、不透明度 0.15）。
+  tier 变化用 0.22s ease-in-out 对透明度、半径和偏移做动画。
+- 窗口列表/顺序变化靠每帧扫描 `host.subviews` 与 layer 顺序发现，阴影层
+  始终重新插到自己的窗口 layer 下方，保证聚焦窗口的大阴影能投到后面窗口
+  之上；窗口移除后对应容器 layer 也会被回收。
 
 ### 官方侧边 Dock
 
