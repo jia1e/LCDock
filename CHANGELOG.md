@@ -16,9 +16,12 @@ follow Semantic Versioning.
 - Non-maximized windows get a compact 30pt custom title bar with a centered
   title and three traffic-light controls. At rest the controls are dots; a tap
   expands them into a larger 120×44pt liquid-glass group anchored at the top
-  left that can extend over content. Red exits, yellow hides, green enters
-  fullscreen. The group collapses on a content/title-bar touch or after 3s of
-  inactivity, stays expanded during a window drag, and collapses on release.
+  left with matching top/left margins and a soft shadow, able to extend over
+  content. Red exits, yellow hides, green enters fullscreen. The group
+  collapses on a content/title-bar touch or after 3s of inactivity, stays
+  expanded during a window drag, and collapses on release. Expanding or
+  collapsing the lights does not bounce or scale the window and has no
+  haptic feedback.
   Tapping the title bar uses the Dock focus path; operating a light raises
   without the host's focus bounce. Colors follow the interface style.
   Maximized windows remain bar-less and the Dock menu's Fullscreen / Exit

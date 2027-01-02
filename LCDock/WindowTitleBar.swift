@@ -13,7 +13,8 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
 
     private enum Metrics {
         static let leadingInset: CGFloat = 10
-        static let topInset: CGFloat = 2
+        static let collapsedTopInset: CGFloat = 2
+        static let expandedTopInset: CGFloat = 10
         static let collapsedHeight: CGFloat = 26
         static let expandedHeight: CGFloat = 44
         static let collapsedWidth: CGFloat = 32
@@ -59,6 +60,7 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
     private var lightWidths: [NSLayoutConstraint] = []
     private var lightHeights: [NSLayoutConstraint] = []
     private var lightsHeight: NSLayoutConstraint!
+    private var lightsTop: NSLayoutConstraint!
     private let dismissOverlay = UIControl()
     private var autoCollapseWork: DispatchWorkItem?
 
@@ -90,6 +92,10 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
         addSubview(titleLabel)
 
         lightsHost.translatesAutoresizingMaskIntoConstraints = false
+        lightsHost.layer.shadowColor = UIColor.black.cgColor
+        lightsHost.layer.shadowOpacity = 0
+        lightsHost.layer.shadowRadius = 12
+        lightsHost.layer.shadowOffset = CGSize(width: 0, height: 5)
         addSubview(lightsHost)
 
         if #available(iOS 26.0, *) {
@@ -147,6 +153,9 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
         lightsWidth.isActive = true
         lightsHeight = lightsHost.heightAnchor.constraint(equalToConstant: Metrics.collapsedHeight)
         lightsHeight.isActive = true
+        lightsTop = lightsHost.topAnchor.constraint(equalTo: topAnchor,
+                                                     constant: Metrics.collapsedTopInset)
+        lightsTop.isActive = true
 
         dismissOverlay.translatesAutoresizingMaskIntoConstraints = false
         dismissOverlay.backgroundColor = .clear
@@ -162,7 +171,6 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
             separator.heightAnchor.constraint(equalToConstant: 0.5),
 
             lightsHost.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leadingInset),
-            lightsHost.topAnchor.constraint(equalTo: topAnchor, constant: Metrics.topInset),
 
             glassView.leadingAnchor.constraint(equalTo: lightsHost.leadingAnchor),
             glassView.trailingAnchor.constraint(equalTo: lightsHost.trailingAnchor),
@@ -234,7 +242,14 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
         let changes = {
             self.lightsWidth.constant = width
             self.lightsHeight.constant = height
+            self.lightsTop.constant = expanded
+                ? Metrics.expandedTopInset
+                : Metrics.collapsedTopInset
             self.glassView.layer.cornerRadius = height / 2
+            let shadowRect = CGRect(x: 0, y: 0, width: width, height: height)
+            self.lightsHost.layer.shadowPath = UIBezierPath(roundedRect: shadowRect,
+                                                           cornerRadius: height / 2).cgPath
+            self.lightsHost.layer.shadowOpacity = expanded ? 0.26 : 0
             self.lightsStack.spacing = spacing
             self.lightWidths.forEach { $0.constant = size }
             self.lightHeights.forEach { $0.constant = size }
@@ -284,7 +299,6 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
     @objc private func dismissExpandedLights() {
         guard lightsExpanded else { return }
         setLightsExpanded(false, animated: true)
-        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     // MARK: - Gestures
@@ -295,14 +309,13 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
         let lightsHitArea = lightsHost.frame.insetBy(dx: -Metrics.collapsedHitInset, dy: -2)
 
         if lightsExpanded {
-            let raised = onRaiseWindow?() ?? false
+            // Collapsing the lights is not a normal title-bar click: do not
+            // bounce the window or add feedback just for opening/closing them.
+            _ = onRaiseWindowWithoutBounce?()
             setLightsExpanded(false, animated: true)
-            UISelectionFeedbackGenerator().selectionChanged()
-            if raised { lightImpact() }
         } else if lightsHitArea.contains(location) {
             _ = onRaiseWindowWithoutBounce?()
             setLightsExpanded(true, animated: true)
-            UISelectionFeedbackGenerator().selectionChanged()
         } else if onRaiseWindow?() == true {
             lightImpact()
         }
