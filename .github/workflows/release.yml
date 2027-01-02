@@ -37,6 +37,8 @@ jobs:
           unzip -q dist/LCDock.framework.zip -d /tmp/lcdock-artifact
           file /tmp/lcdock-artifact/LCDock.framework/LCDock
           codesign --verify --strict /tmp/lcdock-artifact/LCDock.framework
+          SIGN_INFO="$(codesign -dv --verbose=4 /tmp/lcdock-artifact/LCDock.framework 2>&1)"
+          grep -q '^Page size=16384$' <<< "$SIGN_INFO"
           test -f /tmp/lcdock-artifact/LCDock.framework/en.lproj/Localizable.strings
           test -f /tmp/lcdock-artifact/LCDock.framework/zh-Hans.lproj/Localizable.strings
 

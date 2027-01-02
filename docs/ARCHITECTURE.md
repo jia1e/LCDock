@@ -32,6 +32,8 @@ selector 的地方，均属于未公开的内部实现：
 | `DockOverlayHost.swift` | 单窗口的根控制器：把 Handle 和面板放进同一视图层级 |
 | `DockOverlayWindow.swift` | 不抢 key window 的 overlay `UIWindow` 和触摸穿透 |
 | `WindowChrome.swift` | LiveContainer 多任务窗口的 runtime hook 和 chrome 调整 |
+| `WindowChromeAppearance.swift` | 窗口描边随 trait 刷新与聚焦感知的窗口阴影 |
+| `WindowTitleBar.swift` | 紧凑窗口标题栏、可展开的红绿灯按钮和长按移动手势 |
 | `RunningRegistry.swift` | 内存中的运行窗口表和状态查询 |
 | `AppCatalog.swift` | 从宿主 App 模型建目录、索引和快照字段 |
 | `Preferences.swift` | 偏好设置与只保存身份的最小 `PinnedApp` |
@@ -116,16 +118,70 @@ framework bundle 同时携带二进制、`Info.plist` 与本地化资源。旧�
 
 hook 先调用原实现，再执行 `WindowChrome.enforce`：
 
-- 隐藏原生顶部导航栏（`navigationBar` 的 `alpha = 0`、`isHidden = true`）；
-- 普通窗口状态：停用原来的 `activatedVerticalConstraints`，把
-  `appSceneVC.view` 的 `topAnchor` / `bottomAnchor` 改为贴合根视图，替代
-  LC 原本为导航栏留出的安全区约束；
-- 最大化状态：不替换约束，沿用 LC 自己的折叠布局；
-- 在窗口顶部增加 20pt 的透明拖动条，指向 `moveWindow:` 手势；最大化时
-  隐藏并禁用；
+- 普通窗口状态：把原生 `navigationBar` 的透明占位高度从 44pt 改为 30pt，
+  并停用原来的 `activatedVerticalConstraints`，重设
+  `appSceneVC.view.topAnchor` 贴 `navigationBar.bottomAnchor`、底部贴根
+  视图。`navigationBar` 仍然留在 `UIStackView.arrangedSubviews` 里（首项）、
+  只是 `alpha = 0` 且不接受交互：`didUpdateFromSettings` 用
+  `navigationBar.frame.height` 扣减宿主 App 的画面高度，隐藏的 arranged
+  subview 会被 stack 折叠成 0，导致 app 画面高度算错；
+- 真正的交互 view 是覆盖在顶部的 `WindowTitleBar`（30pt，中心标题）。三颗
+  红绿灯默认位于左上角、显示为 8pt 圆点；点小点区域后，容器从 32×26pt
+  弹簧展开到 120×44pt 的液态玻璃按钮组（展开后 x=10、y=10，上方与左侧
+  的边框边距一致；收起时圆点回到 y=2；可越过标题栏进入内容区域）。展开组
+  带柔和黑色投影；展开/收起不触发触觉反馈。展开组高于标题栏，
+  `WindowTitleBar.point(inside:)` 也把该区域纳入
+  命中；展开时把透明 `dismissOverlay` 插到根视图（位于标题栏下方）：触摸
+  内容区域、点标题栏非红绿灯区域或 3 秒无操作会收回圆点（收起也不触发
+  窗口的聚焦弹跳）。展开态的三个
+  按钮不参与父级手势，分别执行宿主 `closeWindow`、`minimizeWindow`、
+  `maximizeWindow`；
+- 标题栏 tap 中非红绿灯区域走
+  `DockCoordinator.focusWindow(forController:)` 的 Dock 焦点通路（与点 Dock
+  图标一样有聚焦弹跳）；红绿灯相关 tap 和 0.3s 长按拖动改用
+  `raiseWindowWithoutBounce(forController:)`，只在窗口不在最前时直接
+  `bringSubviewToFront`，避免宿主焦点通路的缩放弹跳。拖动由
+  `UILongPressGestureRecognizer` 处理：开始后取消自动收回计时，拖动全程
+  保持按钮组展开并用 location 增量更新窗口中心、调用宿主
+  `updateOriginalFrame`，松手/取消时才收回圆点；
+- 最大化状态：隐藏 `navigationBar` 与 `WindowTitleBar`，不替换约束，沿用
+  LC 自己的折叠布局。刚才点绿色按钮或通过 Dock 菜单进入全屏都调用宿主的
+  `maximizeWindow`；Dock 菜单每次展示都会读取 `controller.isMaximized`，
+  所以全屏时显示 Exit Fullscreen、退出后显示 Fullscreen；
 - 因为 `maximizeWindow` 退出最大化时会在动画完成回调里才把
   `isMaximized` 置回 `false`，`schedulePostTransitionRefresh` 会在 0.36s
-  后重新调用 `updateVerticalConstraints` 并再执行一次 `enforce`。
+  后重新调用 `updateVerticalConstraints` 并再执行一次 `enforce`，恢复
+  标题栏和 30pt 的占位高度。
+
+### 窗口描边与阴影
+
+`WindowChrome.enforce` 同时把窗口根视图的 `superview`（宿主
+`windowHostingView`）交给 `WindowChromeAppearance`：
+
+- LC 只在创建窗口时给 `layer.borderColor` 赋一次
+  `secondarySystemBackground.CGColor`，CGColor 是当时的快照。LCDock 为每个
+  窗口注册界面风格 trait 变化（iOS 17+ `registerForTraitChanges`；旧系统
+  依靠同步时比较 `userInterfaceStyle`），并用该窗口当前 trait 重新解析
+  `UIColor.secondarySystemBackground`，只更新颜色、不改变宿主设置的
+  `borderWidth`。
+- 窗口根 layer 有圆角和 `masksToBounds`，不能直接放阴影。LCDock 为每个
+  窗口在宿主 layer 中紧贴其窗口 layer 下方插入一个非交互的 `CALayer`
+  容器；不往 `windowHostingView.subviews` 增加视图，避免破坏宿主用
+  `subviews.lastObject` 判断最前窗口的逻辑。
+- 阴影 `shadowPath` 使用窗口的圆角矩形，容器每帧从窗口 layer 的
+  presentation 状态同步 bounds、position、transform 与 opacity，因此拖动、
+  缩放、最大化/最小化和聚焦回弹动画中阴影都跟手。没有窗口时停止共享
+  `CADisplayLink`，App 进入后台时暂停。
+- **聚焦窗口**取 `windowHostingView` 中最后（最顶层）的可见窗口：
+  `!isHidden && alpha >= 0.05`。宿主也通过 `subviews` 顺序判断最前窗口
+  （状态栏转发直接取 `lastObject`）。最大化的可见窗口仍参与聚焦排序，但
+  最大化、隐藏和 PiP 窗口不显示阴影。
+- 聚焦窗口用较大阴影（半径 24pt、偏移 y=10pt、黑色不透明度 0.30），其他
+  可见的非最大化窗口用较小阴影（半径 10pt、偏移 y=4pt、不透明度 0.15）。
+  tier 变化用 0.22s ease-in-out 对透明度、半径和偏移做动画。
+- 窗口列表/顺序变化靠每帧扫描 `host.subviews` 与 layer 顺序发现，阴影层
+  始终重新插到自己的窗口 layer 下方，保证聚焦窗口的大阴影能投到后面窗口
+  之上；窗口移除后对应容器 layer 也会被回收。
 
 ### 官方侧边 Dock
 

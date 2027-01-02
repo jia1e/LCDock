@@ -13,6 +13,7 @@
 		1021324C941A0FD2020EBE66 /* HostIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AA667E95D8F8F4BBC5ABCF7 /* HostIntegration.swift */; };
 		25350C11E246682674C48D76 /* DockHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = EABCA0257A39CAEF7F2F886A /* DockHandle.swift */; };
 		2AFDDE0F14C0D61FCE7F5244 /* DockDrawerState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21D746AB009353CC44B7CAE /* DockDrawerState.swift */; };
+		42686423BE4C20326D249125 /* WindowTitleBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4668AE25E3A7ADCFC3809499 /* WindowTitleBar.swift */; };
 		570BE8AB17499B481411E108 /* DockPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0C3956AA787183303BB856 /* DockPanel.swift */; };
 		64C769FA92FBFAFA3D26D7FE /* DockModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 377BC99A11F5B2CE4ACEB6A8 /* DockModels.swift */; };
 		65705D78DA581F68384AAB9E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9310560E33592FD9D70F359B /* SettingsView.swift */; };
@@ -23,6 +24,7 @@
 		83B87E43E24352F0D909C593 /* DockGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EEE12B4FC807740492BE70A /* DockGeometry.swift */; };
 		9A254EE444F384B4EF7EC2D2 /* DockOverlayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01570137F084F58881C08F2 /* DockOverlayWindow.swift */; };
 		A2D45FB1D8718A084D2BC584 /* DockOverlayHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357F25062D225BA8FFF0E89D /* DockOverlayHost.swift */; };
+		A33E68E9493612F46225BA52 /* WindowChromeAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9904BAB5C1E55D807BC84DD /* WindowChromeAppearance.swift */; };
 		A423BCE1D774AD06A5B1DF40 /* DockInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484EC5C292DDFD30F8535A23 /* DockInfo.swift */; };
 		A9F332065869D6C14F7AD236 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52D2E96895DBF9E0B2DB166C /* App.swift */; };
 		ADD8B0B3673490AF17DC1E1D /* Runtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBEE69CEF0EA2195ABAF961 /* Runtime.swift */; };
@@ -72,6 +74,7 @@
 		392EBDF61F5646B37D29B8B0 /* LCDockBuildHost.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LCDockBuildHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3C9E9BA2D9C9C8D7954C1BFF /* WindowChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowChrome.swift; sourceTree = "<group>"; };
 		4588A2FDBE182A009915EFBB /* Bootstrap.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Bootstrap.m; sourceTree = "<group>"; };
+		4668AE25E3A7ADCFC3809499 /* WindowTitleBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTitleBar.swift; sourceTree = "<group>"; };
 		484EC5C292DDFD30F8535A23 /* DockInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockInfo.swift; sourceTree = "<group>"; };
 		4EEE12B4FC807740492BE70A /* DockGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockGeometry.swift; sourceTree = "<group>"; };
 		52D2E96895DBF9E0B2DB166C /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -84,6 +87,7 @@
 		C65D15F12C9D876A1D2D9F21 /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
 		D21D746AB009353CC44B7CAE /* DockDrawerState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockDrawerState.swift; sourceTree = "<group>"; };
 		D444E27B794E5163FE77641D /* AppCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCatalog.swift; sourceTree = "<group>"; };
+		E9904BAB5C1E55D807BC84DD /* WindowChromeAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowChromeAppearance.swift; sourceTree = "<group>"; };
 		EABCA0257A39CAEF7F2F886A /* DockHandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockHandle.swift; sourceTree = "<group>"; };
 		EBF07F0C9DBE1B1303654CD9 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		F01570137F084F58881C08F2 /* DockOverlayWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockOverlayWindow.swift; sourceTree = "<group>"; };
@@ -162,6 +166,8 @@
 				BBBEE69CEF0EA2195ABAF961 /* Runtime.swift */,
 				9310560E33592FD9D70F359B /* SettingsView.swift */,
 				3C9E9BA2D9C9C8D7954C1BFF /* WindowChrome.swift */,
+				E9904BAB5C1E55D807BC84DD /* WindowChromeAppearance.swift */,
+				4668AE25E3A7ADCFC3809499 /* WindowTitleBar.swift */,
 				447968DED3306139DF33F634 /* Resources */,
 			);
 			path = LCDock;
@@ -308,6 +314,8 @@
 				ADD8B0B3673490AF17DC1E1D /* Runtime.swift in Sources */,
 				65705D78DA581F68384AAB9E /* SettingsView.swift in Sources */,
 				BFB75CEFD4F7078FCA7F4968 /* WindowChrome.swift in Sources */,
+				A33E68E9493612F46225BA52 /* WindowChromeAppearance.swift in Sources */,
+				42686423BE4C20326D249125 /* WindowTitleBar.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -266,7 +266,6 @@ final class DockCoordinator: NSObject {
                 registry.register(name: name, uuid: uuid, view: subview)
             }
             WindowChrome.enforce(controller)
-            WindowChrome.installTopDrag(onControllerOf: subview)
         }
         _ = scene
     }
@@ -946,6 +945,44 @@ final class DockCoordinator: NSObject {
             launchPinned(pin, entry: entry)
             hidePanel(animated: true)
         }
+    }
+
+    /// Focus a window from its own title bar using the same host launch /
+    /// focus path as tapping its Dock icon.  Returns whether the window was
+    /// not already the frontmost visible window so the caller can decide if
+    /// a focus haptic is meaningful.
+    @discardableResult
+    func focusWindow(forController controller: NSObject) -> Bool {
+        guard let running = registry.windows.first(where: { $0.controller === controller }),
+              let view = running.view
+        else { return false }
+        let wasFrontmost = view.superview?.subviews.last(where: {
+            !$0.isHidden && $0.alpha >= 0.05
+        }) === view
+        noteInteraction()
+        focus(running)
+        return !wasFrontmost
+    }
+
+    /// Raise a visible window for traffic-light interactions without going
+    /// through the host's `bringMultitaskViewToFront`, which plays its
+    /// bring-to-front scale bounce for every visible window.  Returning true
+    /// means the window was actually moved in front.
+    @discardableResult
+    func raiseWindowWithoutBounce(forController controller: NSObject) -> Bool {
+        guard let running = registry.windows.first(where: { $0.controller === controller }),
+              let view = running.view
+        else { return false }
+        let wasFrontmost = view.superview?.subviews.last(where: {
+            !$0.isHidden && $0.alpha >= 0.05
+        }) === view
+        noteInteraction()
+        guard !wasFrontmost else { return false }
+        view.superview?.bringSubviewToFront(view)
+        if let owner = running.controller {
+            WindowChrome.enforce(owner)
+        }
+        return true
     }
 
     private func focus(_ running: RunningWindow) {

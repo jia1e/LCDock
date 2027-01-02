@@ -5,6 +5,38 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Window chrome now follows interface-style changes on existing windows by
+  re-resolving LiveContainer's dynamic border color for each window's current
+  traits.
+- Visible, non-maximized LiveContainer windows get macOS-style shadows. The
+  frontmost visible window receives the larger focused shadow, with animated
+  focus transitions, while other windows keep a smaller shadow.
+- Non-maximized windows get a compact 30pt custom title bar with a centered
+  title and three traffic-light controls. At rest the controls are dots; a tap
+  expands them into a larger 120×44pt liquid-glass group anchored at the top
+  left with matching top/left margins and a soft shadow, able to extend over
+  content. Red exits, yellow hides, green enters fullscreen. The group
+  collapses on a content/title-bar touch or after 3s of inactivity, stays
+  expanded during a window drag, and collapses on release. Expanding or
+  collapsing the lights does not bounce or scale the window and has no
+  haptic feedback.
+  Tapping the title bar uses the Dock focus path; operating a light raises
+  without the host's focus bounce. Colors follow the interface style.
+  Maximized windows remain bar-less and the Dock menu's Fullscreen / Exit
+  Fullscreen action reflects the window state. Controls use light and medium
+  feedback cues.
+
+### Fixed
+
+- Build and packaging scripts now explicitly sign the framework with a 16KiB
+  code page (`codesign --pagesize 16384`) and verify it. This prevents an
+  xtool build on an older macOS host from producing a 4KiB-signed arm64
+  framework that passes local verification but is rejected on-device. Added
+  `scripts/package-xtool.sh` to package the complete DerivedData framework
+  product (Headers, Modules and Swift source-info) for xtool builds.
+
 ## [0.2.1] - 2026-12-31
 
 ### Added

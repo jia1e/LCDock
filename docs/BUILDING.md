@@ -33,7 +33,9 @@ xcodebuild \
 
 然后把 `LCDock.framework` 复制到（已被 git 忽略的）`dist/`，检查
 `en.lproj/Localizable.strings` 与 `zh-Hans.lproj/Localizable.strings` 是否存在，
-用 `codesign --force --sign -` 对 framework bundle 做 ad-hoc 签名，最后：
+用 `codesign --force --sign - --pagesize 16384` 对 framework bundle 做
+ad-hoc 签名，`build.sh` 还会检查 `codesign -dv` 输出里的 `Page size=16384`。
+最后：
 
 - `dist/LCDock.framework/`：`arm64` 动态 framework，`Info.plist`、二进制和
   `Localizable.strings` 资源都在 bundle 内；
@@ -42,21 +44,35 @@ xcodebuild \
 
 `DERIVED_DATA` 默认是仓库里的 `build/`，可以通过环境变量覆盖。
 
+> **签名 page size 必须是 16384。** arm64 iOS 的代码签名使用 16 KiB 页。
+> 较老的 macOS 的 `codesign` 默认按 4 KiB 页签名，生成的
+> framework 在构建机上仍能通过 `codesign --verify`，但在设备上会因 code
+> signature 的 invalid page 被拒绝。`scripts/build.sh` 会把 `--pagesize
+> 16384` 显式传给 `codesign` 并检查结果；CI 的 Verify artifact 步骤也会断言
+> `Page size=16384`。
+
 如需在没有完整 Xcode 的 Linux 容器里交叉编译，可使用 xtool：
 
 ```sh
 xtool dev build --configuration release --scheme LCDockBuildHost
-mkdir -p dist
-rm -rf dist/LCDock.framework
-cp -R xtool/LCDockBuildHost.app/Frameworks/LCDock.framework dist/LCDock.framework
-codesign --force --sign - dist/LCDock.framework
-ditto -c -k --keepParent dist/LCDock.framework dist/LCDock.framework.zip
-(cd dist && shasum -a 256 LCDock.framework.zip > SHA256SUMS)
+scripts/package-xtool.sh
 ```
 
+`package-xtool.sh` 从
+`xtool/.xtool-tmp/DerivedData/Products/Release-iphoneos/LCDock.framework`
+取**完整的 framework 产品**（包含 `Headers/`、`Modules/`），把 xtool 没有
+放进 bundle 的
+`Modules/LCDock.swiftmodule/Project/arm64-apple-ios.swiftsourceinfo`
+从 build intermediates 补回去，然后以同样的 `--pagesize 16384` 做 ad-hoc
+签名并生成 `dist/LCDock.framework.zip` 与 `dist/SHA256SUMS`。不要从
+`xtool/LCDockBuildHost.app/Frameworks/LCDock.framework` 打包：那是被剥离了
+头文件和 Swift module 的 app-embedded 副本。若 xtool 在容器中运行，请在能
+访问该仓库的 macOS 宿主上执行打包脚本；可以用 `XTOOL_DERIVED_DATA` 覆盖
+DerivedData 路径，或把 framework 目录作为脚本的第一个参数。
+
 `LCDockBuildHost` 是只为给 xtool 提供 app 目标存在的空壳，不是交付物；
-实际的 framework 目标是 `LCDock`。xtool 的 app 会把 framework 嵌入
-`Frameworks/`，复制时注意取的是 `LCDock.framework` 整个目录。
+实际的 framework 目标是 `LCDock`。xtool 仍会把 stripped 副本嵌入
+`LCDockBuildHost.app/Frameworks/`，但发布包应使用上述完整产品。
 
 版本号的唯一来源是 `project.yml` 中的 `MARKETING_VERSION`。`LCDock` target
 有一个 pre-build phase 运行 `scripts/generate-dock-info.sh`，每次构建时
@@ -106,6 +122,8 @@ CI 现在执行的检查：
 unzip -q dist/LCDock.framework.zip -d /tmp/lcdock-artifact
 file /tmp/lcdock-artifact/LCDock.framework/LCDock
 codesign --verify --strict /tmp/lcdock-artifact/LCDock.framework
+SIGN_INFO="$(codesign -dv --verbose=4 /tmp/lcdock-artifact/LCDock.framework 2>&1)"
+grep -q '^Page size=16384$' <<< "$SIGN_INFO"
 test -f /tmp/lcdock-artifact/LCDock.framework/en.lproj/Localizable.strings
 test -f /tmp/lcdock-artifact/LCDock.framework/zh-Hans.lproj/Localizable.strings
 ```
