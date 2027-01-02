@@ -33,6 +33,7 @@ selector 的地方，均属于未公开的内部实现：
 | `DockOverlayWindow.swift` | 不抢 key window 的 overlay `UIWindow` 和触摸穿透 |
 | `WindowChrome.swift` | LiveContainer 多任务窗口的 runtime hook 和 chrome 调整 |
 | `WindowChromeAppearance.swift` | 窗口描边随 trait 刷新与聚焦感知的窗口阴影 |
+| `WindowTitleBar.swift` | 紧凑窗口标题栏、可展开的红绿灯按钮和长按移动手势 |
 | `RunningRegistry.swift` | 内存中的运行窗口表和状态查询 |
 | `AppCatalog.swift` | 从宿主 App 模型建目录、索引和快照字段 |
 | `Preferences.swift` | 偏好设置与只保存身份的最小 `PinnedApp` |
@@ -117,16 +118,28 @@ framework bundle 同时携带二进制、`Info.plist` 与本地化资源。旧�
 
 hook 先调用原实现，再执行 `WindowChrome.enforce`：
 
-- 隐藏原生顶部导航栏（`navigationBar` 的 `alpha = 0`、`isHidden = true`）；
-- 普通窗口状态：停用原来的 `activatedVerticalConstraints`，把
-  `appSceneVC.view` 的 `topAnchor` / `bottomAnchor` 改为贴合根视图，替代
-  LC 原本为导航栏留出的安全区约束；
-- 最大化状态：不替换约束，沿用 LC 自己的折叠布局；
-- 在窗口顶部增加 20pt 的透明拖动条，指向 `moveWindow:` 手势；最大化时
-  隐藏并禁用；
+- 普通窗口状态：把原生 `navigationBar` 的透明占位高度从 44pt 改为 30pt，
+  并停用原来的 `activatedVerticalConstraints`，重设
+  `appSceneVC.view.topAnchor` 贴 `navigationBar.bottomAnchor`、底部贴根
+  视图。`navigationBar` 仍然留在 `UIStackView.arrangedSubviews` 里（首项）、
+  只是 `alpha = 0` 且不接受交互：`didUpdateFromSettings` 用
+  `navigationBar.frame.height` 扣减宿主 App 的画面高度，隐藏的 arranged
+  subview 会被 stack 折叠成 0，导致 app 画面高度算错；
+- 真正的交互 view 是覆盖在顶部的 `WindowTitleBar`（30pt，中心标题）。三颗
+  红绿灯默认是 8pt 圆点；点小点区域后宽度/圆点/液态玻璃背景一起弹簧展开
+  为按钮组，点按分别走宿主 `closeWindow`、`minimizeWindow`、
+  `maximizeWindow`。再次点空白或长按会收起。它自己处理 tap（复用
+  `DockCoordinator.focusWindow(forController:)` 的 Dock 焦点通路）与 0.3s
+  长按拖动；展开态的三个按钮不参与父级手势。展开时点按先调用原焦点通路，
+  拖动期间用 location 增量更新窗口中心并调用宿主 `updateOriginalFrame`；
+- 最大化状态：隐藏 `navigationBar` 与 `WindowTitleBar`，不替换约束，沿用
+  LC 自己的折叠布局。刚才点绿色按钮或通过 Dock 菜单进入全屏都调用宿主的
+  `maximizeWindow`；Dock 菜单每次展示都会读取 `controller.isMaximized`，
+  所以全屏时显示 Exit Fullscreen、退出后显示 Fullscreen；
 - 因为 `maximizeWindow` 退出最大化时会在动画完成回调里才把
   `isMaximized` 置回 `false`，`schedulePostTransitionRefresh` 会在 0.36s
-  后重新调用 `updateVerticalConstraints` 并再执行一次 `enforce`。
+  后重新调用 `updateVerticalConstraints` 并再执行一次 `enforce`，恢复
+  标题栏和 30pt 的占位高度。
 
 ### 窗口描边与阴影
 

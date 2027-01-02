@@ -1,0 +1,313 @@
+import UIKit
+
+/// The compact title bar for a decorated window.
+///
+/// At rest it shows the window title between three small traffic-light dots.
+/// Tapping the dots expands them into a liquid-glass button group.  Touching
+/// the bar raises its window through the same path as the Dock, and a long
+/// press that does not start on an expanded light starts a window drag.
+/// Maximized windows do not show this bar.
+final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
+    static let height: CGFloat = 30
+
+    private enum Metrics {
+        static let leadingInset: CGFloat = 12
+        static let lightsHeight: CGFloat = 26
+        static let collapsedWidth: CGFloat = 32
+        static let expandedWidth: CGFloat = 82
+        static let lightSize: CGFloat = 8
+        static let expandedLightSize: CGFloat = 22
+        static let lightSpacing: CGFloat = 4
+        static let collapsedHitInset: CGFloat = 7
+    }
+
+    private enum Light: Int, CaseIterable {
+        case close
+        case minimize
+        case maximize
+    }
+
+    private final class TrafficLightButton: UIButton {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            layer.cornerRadius = min(bounds.width, bounds.height) / 2
+        }
+    }
+
+    /// Return `true` when the tap changed which window is frontmost.
+    var onRaiseWindow: (() -> Bool)?
+    var onCloseWindow: (() -> Void)?
+    var onMinimizeWindow: (() -> Void)?
+    var onMaximizeWindow: (() -> Void)?
+
+    private weak var controller: NSObject?
+    private let titleLabel = UILabel()
+    private let lightsHost = UIView()
+    private let glassView = UIVisualEffectView()
+    private let lightsStack = UIStackView()
+    private let separator = UIView()
+    private var lightButtons: [TrafficLightButton] = []
+    private var lightsWidth: NSLayoutConstraint!
+    private var lightWidths: [NSLayoutConstraint] = []
+    private var lightHeights: [NSLayoutConstraint] = []
+
+    private var lightsExpanded = false
+    private var dragStartCenter: CGPoint = .zero
+    private var dragStartPoint: CGPoint = .zero
+    private var isMovingWindow = false
+
+    init(controller: NSObject) {
+        self.controller = controller
+        super.init(frame: .zero)
+
+        backgroundColor = .secondarySystemBackground
+        accessibilityIdentifier = "lcdock.window.titleBar"
+
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        separator.backgroundColor = UIColor.separator.withAlphaComponent(0.55)
+        addSubview(separator)
+
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.textColor = .label
+        titleLabel.textAlignment = .center
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.8
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        titleLabel.accessibilityTraits = .header
+        addSubview(titleLabel)
+
+        lightsHost.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(lightsHost)
+
+        if #available(iOS 26.0, *) {
+            let glass = UIGlassEffect(style: .regular)
+            glass.isInteractive = false
+            glassView.effect = glass
+        } else {
+            glassView.effect = UIBlurEffect(style: .systemThinMaterial)
+        }
+        glassView.translatesAutoresizingMaskIntoConstraints = false
+        glassView.isUserInteractionEnabled = false
+        glassView.clipsToBounds = true
+        glassView.layer.cornerCurve = .continuous
+        glassView.layer.cornerRadius = Metrics.lightsHeight / 2
+        glassView.alpha = 0
+        glassView.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+        lightsHost.addSubview(glassView)
+
+        lightsStack.translatesAutoresizingMaskIntoConstraints = false
+        lightsStack.axis = .horizontal
+        lightsStack.alignment = .center
+        lightsStack.spacing = Metrics.lightSpacing
+        lightsHost.addSubview(lightsStack)
+
+        let colors: [UIColor] = [.systemRed, .systemYellow, .systemGreen]
+        let labels: [L10n.Key] = [.windowClose, .windowMinimize, .windowMaximize]
+        let identifiers = ["lcdock.window.close", "lcdock.window.minimize", "lcdock.window.maximize"]
+        for light in Light.allCases {
+            let button = TrafficLightButton(type: .custom)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.tag = light.rawValue
+            button.backgroundColor = colors[light.rawValue]
+            button.layer.borderWidth = 0.5
+            button.layer.borderColor = UIColor.black.withAlphaComponent(0.2).cgColor
+            button.layer.shadowColor = UIColor.black.cgColor
+            button.layer.shadowOpacity = 0.14
+            button.layer.shadowRadius = 1.5
+            button.layer.shadowOffset = CGSize(width: 0, height: 1)
+            button.isUserInteractionEnabled = false
+            button.accessibilityLabel = L10n.string(labels[light.rawValue])
+            button.accessibilityIdentifier = identifiers[light.rawValue]
+            button.addTarget(self, action: #selector(trafficLightTapped(_:)), for: .touchUpInside)
+            lightsStack.addArrangedSubview(button)
+            lightButtons.append(button)
+
+            let width = button.widthAnchor.constraint(equalToConstant: Metrics.lightSize)
+            let height = button.heightAnchor.constraint(equalToConstant: Metrics.lightSize)
+            width.isActive = true
+            height.isActive = true
+            lightWidths.append(width)
+            lightHeights.append(height)
+        }
+
+        lightsWidth = lightsHost.widthAnchor.constraint(equalToConstant: Metrics.collapsedWidth)
+        lightsWidth.isActive = true
+
+        NSLayoutConstraint.activate([
+            separator.leadingAnchor.constraint(equalTo: leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: bottomAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 0.5),
+
+            lightsHost.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leadingInset),
+            lightsHost.centerYAnchor.constraint(equalTo: centerYAnchor),
+            lightsHost.heightAnchor.constraint(equalToConstant: Metrics.lightsHeight),
+
+            glassView.leadingAnchor.constraint(equalTo: lightsHost.leadingAnchor),
+            glassView.trailingAnchor.constraint(equalTo: lightsHost.trailingAnchor),
+            glassView.topAnchor.constraint(equalTo: lightsHost.topAnchor),
+            glassView.bottomAnchor.constraint(equalTo: lightsHost.bottomAnchor),
+
+            lightsStack.centerXAnchor.constraint(equalTo: lightsHost.centerXAnchor),
+            lightsStack.centerYAnchor.constraint(equalTo: lightsHost.centerYAnchor),
+
+            titleLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
+            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: lightsHost.trailingAnchor, constant: 6),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12)
+        ])
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        tap.delegate = self
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delaysTouchesEnded = false
+        addGestureRecognizer(tap)
+
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPress.delegate = self
+        longPress.minimumPressDuration = 0.3
+        longPress.allowableMovement = 12
+        longPress.numberOfTouchesRequired = 1
+        longPress.cancelsTouchesInView = false
+        longPress.delaysTouchesBegan = false
+        addGestureRecognizer(longPress)
+
+        refreshTitle()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func refreshTitle() {
+        titleLabel.text = (controller as? UIViewController)?.title ?? ""
+    }
+
+    /// Animate the three dots into the glass-backed button group, or back.
+    func setLightsExpanded(_ expanded: Bool, animated: Bool) {
+        guard lightsExpanded != expanded else { return }
+        lightsExpanded = expanded
+
+        lightButtons.forEach { $0.isUserInteractionEnabled = expanded }
+        let size = expanded ? Metrics.expandedLightSize : Metrics.lightSize
+        let width = expanded ? Metrics.expandedWidth : Metrics.collapsedWidth
+        let changes = {
+            self.lightsWidth.constant = width
+            self.lightWidths.forEach { $0.constant = size }
+            self.lightHeights.forEach { $0.constant = size }
+            self.glassView.alpha = expanded ? 1 : 0
+            self.glassView.transform = expanded
+                ? .identity
+                : CGAffineTransform(scaleX: 0.94, y: 0.94)
+            self.layoutIfNeeded()
+        }
+        if animated {
+            UIView.animate(withDuration: 0.28, delay: 0,
+                           usingSpringWithDamping: 0.78, initialSpringVelocity: 0.4,
+                           options: [.allowUserInteraction, .beginFromCurrentState],
+                           animations: changes)
+        } else {
+            UIView.performWithoutAnimation(changes)
+        }
+    }
+
+    // MARK: - Gestures
+
+    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        guard gesture.state == .ended else { return }
+        let location = gesture.location(in: self)
+        let lightsHitArea = lightsHost.frame.insetBy(dx: -Metrics.collapsedHitInset, dy: -2)
+
+        if lightsExpanded {
+            let raised = onRaiseWindow?() ?? false
+            setLightsExpanded(false, animated: true)
+            UISelectionFeedbackGenerator().selectionChanged()
+            if raised { lightImpact() }
+        } else if lightsHitArea.contains(location) {
+            _ = onRaiseWindow?()
+            setLightsExpanded(true, animated: true)
+            UISelectionFeedbackGenerator().selectionChanged()
+        } else if onRaiseWindow?() == true {
+            lightImpact()
+        }
+    }
+
+    @objc private func trafficLightTapped(_ sender: UIButton) {
+        guard lightsExpanded, let light = Light(rawValue: sender.tag) else { return }
+        _ = onRaiseWindow?()
+        setLightsExpanded(false, animated: false)
+
+        switch light {
+        case .close:
+            lightImpact()
+            onCloseWindow?()
+        case .minimize:
+            lightImpact()
+            onMinimizeWindow?()
+        case .maximize:
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onMaximizeWindow?()
+        }
+    }
+
+    @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            guard let controller, !Runtime.bool(controller, "isMaximized"),
+                  let root = superview, let parent = root.superview
+            else { return }
+
+            if lightsExpanded { setLightsExpanded(false, animated: false) }
+            _ = onRaiseWindow?()
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            dragStartCenter = root.center
+            dragStartPoint = gesture.location(in: parent)
+            isMovingWindow = true
+
+        case .changed:
+            guard isMovingWindow, let root = superview, let parent = root.superview else { return }
+            let point = gesture.location(in: parent)
+            root.center = CGPoint(x: dragStartCenter.x + point.x - dragStartPoint.x,
+                                  y: dragStartCenter.y + point.y - dragStartPoint.y)
+            updateOriginalFrame()
+
+        case .ended, .cancelled, .failed:
+            guard isMovingWindow else { return }
+            isMovingWindow = false
+            updateOriginalFrame()
+
+        default:
+            break
+        }
+    }
+
+    private func updateOriginalFrame() {
+        guard let controller else { return }
+        let selector = NSSelectorFromString("updateOriginalFrame")
+        if controller.responds(to: selector) {
+            _ = controller.perform(selector)
+        }
+    }
+
+    private func lightImpact() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    // MARK: - UIGestureRecognizerDelegate
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldReceive touch: UITouch) -> Bool {
+        // Expanded lights are ordinary buttons.  In the collapsed state they
+        // are disabled so a tap anywhere near the dots expands the group.
+        guard lightsExpanded, let touchedView = touch.view else { return true }
+        return !lightButtons.contains {
+            touchedView === $0 || touchedView.isDescendant(of: $0)
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+}
