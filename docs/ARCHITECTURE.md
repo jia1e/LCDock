@@ -157,16 +157,6 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
 - 窗口列表/顺序变化靠每帧扫描 `host.subviews` 与 layer 顺序发现，阴影层
   始终重新插到自己的窗口 layer 下方，保证聚焦窗口的大阴影能投到后面窗口
   之上；窗口移除后对应容器 layer 也会被回收。
-- 点击后面的可见窗口会把它置顶：宿主自己的
-  `DecoratedAppSceneViewController.touchesBegan` 只在不被 App 内容消费时
-  才会收到触摸（LC 源码中也有 FIXME）。LCDock 改为在 `UIWindow`
-  `sendEvent:` 的 runtime hook 里、调用原实现之前处理 host window 的
-  `.touches` 事件：取 `.began` touch 的位置，用 `window.hitTest(_:with:)`
-  得到命中视图，再沿 superview 上溯到 `windowHostingView` 的直接子视图，
-  确认它是 decorated controller 的窗口后 `bringSubviewToFront` 并刷新阴影
-  状态，随后照常调用原来的 `sendEvent:`。这个入口在视图和手势处理之前，
-  因此不依赖 responder 链，不消费也不延迟触摸；其他 window 和其他事件
-  类型直接透传。
 
 ### 官方侧边 Dock
 

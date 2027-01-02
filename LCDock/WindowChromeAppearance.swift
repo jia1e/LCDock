@@ -11,9 +11,6 @@ import UIKit
 ///   corners, so a shadow cannot live on that layer directly.  We mirror each
 ///   decorated window with a non-interactive layer just below the window and
 ///   give the frontmost visible window the larger, focused shadow.
-/// * A touch-start event arriving at the host window raises the window that
-///   owns the touched view before UIKit dispatches the event, even when the
-///   app's own view hierarchy will consume the touch.
 ///
 /// All modifications stay inside LiveContainer's runtime view hierarchy.  No
 /// host source is changed.
@@ -112,43 +109,6 @@ final class WindowChromeAppearance: NSObject {
             hostView = host
         }
         refresh()
-    }
-
-    /// Called from the swizzled `UIWindow -sendEvent:` hook before UIKit
-    /// dispatches the touch.  Sitting above view hit-testing and gesture
-    /// recognition means this does not depend on whether descendant controls
-    /// or gesture recognizers consume the touch.
-    func handleTouchEvent(_ event: UIEvent, in window: UIWindow) {
-        guard event.type == .touches,
-              let host = hostView,
-              window === host.window,
-              let touch = event.allTouches?.first(where: { $0.phase == .began })
-        else { return }
-
-        // We are still before UIWindow's own hit testing.  Find the view the
-        // touch would hit under the current z-order, then raise only its
-        // owning decorated window.  The subsequent normal dispatch will hit
-        // the same view now that its window is frontmost.
-        let point = touch.location(in: window)
-        guard let hitView = window.hitTest(point, with: event) else { return }
-        raiseWindow(containing: hitView)
-    }
-
-    private func raiseWindow(containing hitView: UIView) {
-        guard let host = hostView, hitView !== host else { return }
-
-        var candidate: UIView? = hitView
-        while let view = candidate, view !== host {
-            if view.superview === host {
-                guard WindowChrome.controller(of: view) != nil else { return }
-                if host.subviews.last !== view {
-                    host.bringSubviewToFront(view)
-                    refresh()
-                }
-                return
-            }
-            candidate = view.superview
-        }
     }
 
     /// Reconcile immediately (used after adding a window and on app activation).

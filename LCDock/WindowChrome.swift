@@ -10,7 +10,6 @@ final class WindowHook: NSObject {
     private typealias AddIMP = @convention(c) (AnyObject, Selector,
                                                NSString, NSString, UIView?) -> Void
     private typealias RemoveIMP = @convention(c) (AnyObject, Selector, NSString) -> Void
-    private typealias SendEventIMP = @convention(c) (AnyObject, Selector, UIEvent) -> Void
 
     @objc func lcdock_addRunningApp(_ appName: String, appUUID: String, view: UIView?) {
         RunningRegistry.shared.register(name: appName, uuid: appUUID, view: view)
@@ -49,25 +48,6 @@ final class WindowHook: NSObject {
             imp(controller, sel)
         }
         WindowChrome.enforce(controller)
-    }
-
-    /// Intercepts every window's touch dispatch.  The window itself is the
-    /// only object whose identity can decide whether this is the LCDock host
-    /// window; WindowChromeAppearance ignores all other windows and all
-    /// non-touch events.  The original `sendEvent:` runs immediately after,
-    /// so this does not replace or delay UIKit's event delivery.
-    @objc func lcdock_sendEvent(_ event: UIEvent) {
-        // This method is installed on UIWindow, so `self` is a window at
-        // runtime even though the hook class's static type is WindowHook.
-        if let window = (self as AnyObject) as? UIWindow {
-            WindowChromeAppearance.shared.handleTouchEvent(event, in: window)
-        }
-        let receiver = self as NSObject
-        let sel = NSSelectorFromString("lcdock_sendEvent:")
-        if let method = class_getInstanceMethod(type(of: receiver), sel) {
-            let imp = unsafeBitCast(method_getImplementation(method), to: SendEventIMP.self)
-            imp(receiver, sel, event)
-        }
     }
 }
 
