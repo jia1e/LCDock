@@ -227,6 +227,10 @@ final class DockCoordinator: NSObject {
                 Runtime.swizzle(decoratedClass,
                                 original: "updateVerticalConstraints",
                                 hook: "lcdock_updateVerticalConstraints",
+                                from: WindowHook.self),
+                Runtime.swizzle(UIWindow.self,
+                                original: "sendEvent:",
+                                hook: "lcdock_sendEvent:",
                                 from: WindowHook.self)
             ]
             guard installed.allSatisfy({ $0 }) else {

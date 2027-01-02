@@ -14,8 +14,9 @@ follow Semantic Versioning.
   frontmost visible window receives the larger focused shadow, with animated
   focus transitions, while other windows keep a smaller shadow.
 - Touching any visible part of a background window raises that window to the
-  front, including when the app content itself consumes the touch. A passive
-  gesture observer does not cancel or delay the original touch.
+  front, including when the app content itself consumes the touch. The host
+  window's touch-start event is handled at the `UIWindow.sendEvent` boundary
+  before normal dispatch, without cancelling or delaying the original event.
 
 ## [0.2.1] - 2026-12-31
 
