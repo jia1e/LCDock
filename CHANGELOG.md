@@ -28,6 +28,15 @@ follow Semantic Versioning.
   Fullscreen action reflects the window state. Controls use light and medium
   feedback cues.
 
+### Fixed
+
+- Build and packaging scripts now explicitly sign the framework with a 16KiB
+  code page (`codesign --pagesize 16384`) and verify it. This prevents an
+  xtool build on an older macOS host from producing a 4KiB-signed arm64
+  framework that passes local verification but is rejected on-device. Added
+  `scripts/package-xtool.sh` to package the complete DerivedData framework
+  product (Headers, Modules and Swift source-info) for xtool builds.
+
 ## [0.2.1] - 2026-12-31
 
 ### Added
