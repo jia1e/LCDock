@@ -5,6 +5,8 @@ follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-03
+
 ### Added
 
 - Window chrome now follows interface-style changes on existing windows by
