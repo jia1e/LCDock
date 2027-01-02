@@ -126,12 +126,21 @@ hook 先调用原实现，再执行 `WindowChrome.enforce`：
   `navigationBar.frame.height` 扣减宿主 App 的画面高度，隐藏的 arranged
   subview 会被 stack 折叠成 0，导致 app 画面高度算错；
 - 真正的交互 view 是覆盖在顶部的 `WindowTitleBar`（30pt，中心标题）。三颗
-  红绿灯默认是 8pt 圆点；点小点区域后宽度/圆点/液态玻璃背景一起弹簧展开
-  为按钮组，点按分别走宿主 `closeWindow`、`minimizeWindow`、
-  `maximizeWindow`。再次点空白或长按会收起。它自己处理 tap（复用
-  `DockCoordinator.focusWindow(forController:)` 的 Dock 焦点通路）与 0.3s
-  长按拖动；展开态的三个按钮不参与父级手势。展开时点按先调用原焦点通路，
-  拖动期间用 location 增量更新窗口中心并调用宿主 `updateOriginalFrame`；
+  红绿灯默认位于左上角、显示为 8pt 圆点；点小点区域后，容器从 32×26pt
+  弹簧展开到 120×44pt 的液态玻璃按钮组（x=10、y=2，可越过标题栏进入内容
+  区域）。展开组高于标题栏，`WindowTitleBar.point(inside:)` 也把该区域纳入
+  命中；展开时把透明 `dismissOverlay` 插到根视图（位于标题栏下方）：触摸
+  内容区域、点标题栏非红绿灯区域或 3 秒无操作会收回圆点。展开态的三个
+  按钮不参与父级手势，分别执行宿主 `closeWindow`、`minimizeWindow`、
+  `maximizeWindow`；
+- 标题栏 tap 中非红绿灯区域走
+  `DockCoordinator.focusWindow(forController:)` 的 Dock 焦点通路（与点 Dock
+  图标一样有聚焦弹跳）；红绿灯相关 tap 和 0.3s 长按拖动改用
+  `raiseWindowWithoutBounce(forController:)`，只在窗口不在最前时直接
+  `bringSubviewToFront`，避免宿主焦点通路的缩放弹跳。拖动由
+  `UILongPressGestureRecognizer` 处理：开始后取消自动收回计时，拖动全程
+  保持按钮组展开并用 location 增量更新窗口中心、调用宿主
+  `updateOriginalFrame`，松手/取消时才收回圆点；
 - 最大化状态：隐藏 `navigationBar` 与 `WindowTitleBar`，不替换约束，沿用
   LC 自己的折叠布局。刚才点绿色按钮或通过 Dock 菜单进入全屏都调用宿主的
   `maximizeWindow`；Dock 菜单每次展示都会读取 `controller.isMaximized`，

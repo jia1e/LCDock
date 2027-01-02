@@ -13,12 +13,15 @@ follow Semantic Versioning.
 - Visible, non-maximized LiveContainer windows get macOS-style shadows. The
   frontmost visible window receives the larger focused shadow, with animated
   focus transitions, while other windows keep a smaller shadow.
-- Non-maximized windows get a compact 30pt custom title bar in place of the
-  hidden host navigation bar. It has a centered title and three traffic-light
-  controls that rest as dots and expand into a liquid-glass button group on
-  tap; colors follow the interface style. Tapping the bar raises its window
-  through the same path as a Dock icon tap, and a long press drags the window.
-  Maximized windows remain bar-less; the Dock menu's Fullscreen / Exit
+- Non-maximized windows get a compact 30pt custom title bar with a centered
+  title and three traffic-light controls. At rest the controls are dots; a tap
+  expands them into a larger 120×44pt liquid-glass group anchored at the top
+  left that can extend over content. Red exits, yellow hides, green enters
+  fullscreen. The group collapses on a content/title-bar touch or after 3s of
+  inactivity, stays expanded during a window drag, and collapses on release.
+  Tapping the title bar uses the Dock focus path; operating a light raises
+  without the host's focus bounce. Colors follow the interface style.
+  Maximized windows remain bar-less and the Dock menu's Fullscreen / Exit
   Fullscreen action reflects the window state. Controls use light and medium
   feedback cues.
 

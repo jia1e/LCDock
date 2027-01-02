@@ -3,22 +3,27 @@ import UIKit
 /// The compact title bar for a decorated window.
 ///
 /// At rest it shows the window title between three small traffic-light dots.
-/// Tapping the dots expands them into a liquid-glass button group.  Touching
-/// the bar raises its window through the same path as the Dock, and a long
-/// press that does not start on an expanded light starts a window drag.
-/// Maximized windows do not show this bar.
+/// Tapping the dots expands them into a liquid-glass button group.  Tapping
+/// the rest of the bar raises its window through the same path as the Dock;
+/// interacting with the lights raises without the Dock's focus bounce.
+/// A long press outside an expanded light starts a window drag.  Maximized
+/// windows do not show this bar.
 final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
     static let height: CGFloat = 30
 
     private enum Metrics {
-        static let leadingInset: CGFloat = 12
-        static let lightsHeight: CGFloat = 26
+        static let leadingInset: CGFloat = 10
+        static let topInset: CGFloat = 2
+        static let collapsedHeight: CGFloat = 26
+        static let expandedHeight: CGFloat = 44
         static let collapsedWidth: CGFloat = 32
-        static let expandedWidth: CGFloat = 82
+        static let expandedWidth: CGFloat = 120
         static let lightSize: CGFloat = 8
-        static let expandedLightSize: CGFloat = 22
+        static let expandedLightSize: CGFloat = 30
         static let lightSpacing: CGFloat = 4
+        static let expandedLightSpacing: CGFloat = 7
         static let collapsedHitInset: CGFloat = 7
+        static let autoCollapseDelay: TimeInterval = 3.0
     }
 
     private enum Light: Int, CaseIterable {
@@ -36,6 +41,9 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
 
     /// Return `true` when the tap changed which window is frontmost.
     var onRaiseWindow: (() -> Bool)?
+    /// Raise without the host's bring-to-front bounce.  Used only while the
+    /// user is manipulating the traffic lights.
+    var onRaiseWindowWithoutBounce: (() -> Bool)?
     var onCloseWindow: (() -> Void)?
     var onMinimizeWindow: (() -> Void)?
     var onMaximizeWindow: (() -> Void)?
@@ -50,6 +58,9 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
     private var lightsWidth: NSLayoutConstraint!
     private var lightWidths: [NSLayoutConstraint] = []
     private var lightHeights: [NSLayoutConstraint] = []
+    private var lightsHeight: NSLayoutConstraint!
+    private let dismissOverlay = UIControl()
+    private var autoCollapseWork: DispatchWorkItem?
 
     private var lightsExpanded = false
     private var dragStartCenter: CGPoint = .zero
@@ -92,7 +103,7 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
         glassView.isUserInteractionEnabled = false
         glassView.clipsToBounds = true
         glassView.layer.cornerCurve = .continuous
-        glassView.layer.cornerRadius = Metrics.lightsHeight / 2
+        glassView.layer.cornerRadius = Metrics.collapsedHeight / 2
         glassView.alpha = 0
         glassView.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
         lightsHost.addSubview(glassView)
@@ -134,6 +145,15 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
 
         lightsWidth = lightsHost.widthAnchor.constraint(equalToConstant: Metrics.collapsedWidth)
         lightsWidth.isActive = true
+        lightsHeight = lightsHost.heightAnchor.constraint(equalToConstant: Metrics.collapsedHeight)
+        lightsHeight.isActive = true
+
+        dismissOverlay.translatesAutoresizingMaskIntoConstraints = false
+        dismissOverlay.backgroundColor = .clear
+        dismissOverlay.isHidden = true
+        dismissOverlay.isAccessibilityElement = false
+        dismissOverlay.addTarget(self, action: #selector(dismissExpandedLights),
+                                 for: .touchUpInside)
 
         NSLayoutConstraint.activate([
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -142,8 +162,7 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
             separator.heightAnchor.constraint(equalToConstant: 0.5),
 
             lightsHost.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leadingInset),
-            lightsHost.centerYAnchor.constraint(equalTo: centerYAnchor),
-            lightsHost.heightAnchor.constraint(equalToConstant: Metrics.lightsHeight),
+            lightsHost.topAnchor.constraint(equalTo: topAnchor, constant: Metrics.topInset),
 
             glassView.leadingAnchor.constraint(equalTo: lightsHost.leadingAnchor),
             glassView.trailingAnchor.constraint(equalTo: lightsHost.trailingAnchor),
@@ -180,6 +199,15 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// The expanded glass group is deliberately taller than this view and
+    /// reaches into the content area.  UIKit only asks subviews to hit-test
+    /// points that pass their parent's `point(inside:)`; extend the bar's hit
+    /// region over the expanded group so its buttons stay tappable there.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if bounds.contains(point) { return true }
+        return lightsExpanded && lightsHost.frame.contains(point)
+    }
+
     func refreshTitle() {
         titleLabel.text = (controller as? UIViewController)?.title ?? ""
     }
@@ -190,10 +218,24 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
         lightsExpanded = expanded
 
         lightButtons.forEach { $0.isUserInteractionEnabled = expanded }
+        if expanded {
+            installDismissOverlayIfNeeded()
+            dismissOverlay.isHidden = false
+            scheduleAutoCollapse()
+        } else {
+            cancelAutoCollapse()
+            dismissOverlay.isHidden = true
+        }
+
         let size = expanded ? Metrics.expandedLightSize : Metrics.lightSize
         let width = expanded ? Metrics.expandedWidth : Metrics.collapsedWidth
+        let height = expanded ? Metrics.expandedHeight : Metrics.collapsedHeight
+        let spacing = expanded ? Metrics.expandedLightSpacing : Metrics.lightSpacing
         let changes = {
             self.lightsWidth.constant = width
+            self.lightsHeight.constant = height
+            self.glassView.layer.cornerRadius = height / 2
+            self.lightsStack.spacing = spacing
             self.lightWidths.forEach { $0.constant = size }
             self.lightHeights.forEach { $0.constant = size }
             self.glassView.alpha = expanded ? 1 : 0
@@ -212,6 +254,39 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    private func installDismissOverlayIfNeeded() {
+        guard dismissOverlay.superview == nil, let root = superview else { return }
+        root.insertSubview(dismissOverlay, belowSubview: self)
+        NSLayoutConstraint.activate([
+            dismissOverlay.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            dismissOverlay.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            dismissOverlay.topAnchor.constraint(equalTo: root.topAnchor),
+            dismissOverlay.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+    }
+
+    private func scheduleAutoCollapse() {
+        autoCollapseWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.lightsExpanded, !self.isMovingWindow else { return }
+            self.setLightsExpanded(false, animated: true)
+        }
+        autoCollapseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Metrics.autoCollapseDelay,
+                                      execute: work)
+    }
+
+    private func cancelAutoCollapse() {
+        autoCollapseWork?.cancel()
+        autoCollapseWork = nil
+    }
+
+    @objc private func dismissExpandedLights() {
+        guard lightsExpanded else { return }
+        setLightsExpanded(false, animated: true)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     // MARK: - Gestures
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
@@ -225,7 +300,7 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
             UISelectionFeedbackGenerator().selectionChanged()
             if raised { lightImpact() }
         } else if lightsHitArea.contains(location) {
-            _ = onRaiseWindow?()
+            _ = onRaiseWindowWithoutBounce?()
             setLightsExpanded(true, animated: true)
             UISelectionFeedbackGenerator().selectionChanged()
         } else if onRaiseWindow?() == true {
@@ -235,7 +310,7 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
 
     @objc private func trafficLightTapped(_ sender: UIButton) {
         guard lightsExpanded, let light = Light(rawValue: sender.tag) else { return }
-        _ = onRaiseWindow?()
+        _ = onRaiseWindowWithoutBounce?()
         setLightsExpanded(false, animated: false)
 
         switch light {
@@ -258,8 +333,8 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
                   let root = superview, let parent = root.superview
             else { return }
 
-            if lightsExpanded { setLightsExpanded(false, animated: false) }
-            _ = onRaiseWindow?()
+            cancelAutoCollapse()
+            _ = onRaiseWindowWithoutBounce?()
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             dragStartCenter = root.center
             dragStartPoint = gesture.location(in: parent)
@@ -276,6 +351,9 @@ final class WindowTitleBar: UIView, UIGestureRecognizerDelegate {
             guard isMovingWindow else { return }
             isMovingWindow = false
             updateOriginalFrame()
+            // The enlarged lights stay up for the whole drag and return to
+            // dots when the window is released.
+            if lightsExpanded { setLightsExpanded(false, animated: true) }
 
         default:
             break

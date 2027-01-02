@@ -964,6 +964,27 @@ final class DockCoordinator: NSObject {
         return !wasFrontmost
     }
 
+    /// Raise a visible window for traffic-light interactions without going
+    /// through the host's `bringMultitaskViewToFront`, which plays its
+    /// bring-to-front scale bounce for every visible window.  Returning true
+    /// means the window was actually moved in front.
+    @discardableResult
+    func raiseWindowWithoutBounce(forController controller: NSObject) -> Bool {
+        guard let running = registry.windows.first(where: { $0.controller === controller }),
+              let view = running.view
+        else { return false }
+        let wasFrontmost = view.superview?.subviews.last(where: {
+            !$0.isHidden && $0.alpha >= 0.05
+        }) === view
+        noteInteraction()
+        guard !wasFrontmost else { return false }
+        view.superview?.bringSubviewToFront(view)
+        if let owner = running.controller {
+            WindowChrome.enforce(owner)
+        }
+        return true
+    }
+
     private func focus(_ running: RunningWindow) {
         // bringMultitaskViewToFront(uuid:from:) is Swift-only (no @objc), and
         // release builds don't export a callable symbol for it, so it cannot

@@ -149,6 +149,10 @@ enum WindowChrome {
             guard let controller else { return false }
             return DockCoordinator.shared.focusWindow(forController: controller)
         }
+        bar.onRaiseWindowWithoutBounce = { [weak controller] in
+            guard let controller else { return false }
+            return DockCoordinator.shared.raiseWindowWithoutBounce(forController: controller)
+        }
         bar.onCloseWindow = { [weak controller] in
             guard let controller else { return }
             perform(controller, "closeWindow")
